@@ -1,12 +1,118 @@
-import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { callGlm53Json } from './storefront-molde-fs.mjs';
+import { randomUUID } from 'node:crypto';
+import { callGlmCompletion } from './lib/store-pipeline.mjs';
+import { parseStrictJsonFromLlm } from '../shared/store-brief/store-brief-schema.mjs';
 import { getCreditBalance, debitCredits, refundCredits } from './access-and-checkout.mjs';
-import { recalculateOrderTotals } from './sync-engine.mjs';
+import { DEFAULT_SOFIA_BRAIN } from './whatsapp/brain-defaults.mjs';
+import { normalizeBrainConfig } from './whatsapp/normalize-brain.mjs';
+import { buildGlobalAiSystemPrompt } from '../shared/global-ai-actions.mjs';
 
 function cleanStr(v, max = 200) {
   return String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
+
+function normText(v) {
+  return String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function buildStoreReadinessReport(profile = {}, brain = {}) {
+  const products = Array.isArray(profile?.catalog?.products) ? profile.catalog.products.filter((p) => p && p.active !== false) : [];
+  const missingPhotos = products.filter((p) => !String(p.imageUrl || '').trim()).length;
+  const hasPix = Boolean(String(profile?.payment?.pixKey || '').trim());
+  const hasWhatsapp = Boolean(String(profile?.whatsapp?.phoneE164 || '').trim());
+  const isPublished = Boolean(profile?.publishedStore?.published);
+  const issues = [];
+  if (products.length === 0) issues.push('Nenhum produto ativo no catálogo');
+  if (missingPhotos > 0) issues.push(`${missingPhotos} produto(s) sem foto na vitrine`);
+  if (!hasPix) issues.push('Chave Pix ainda não configurada');
+  if (!hasWhatsapp) issues.push('WhatsApp da loja não informado');
+  if (!isPublished) issues.push('Vitrine ainda não publicada');
+  const antiBanStatus = brain?.antiBan?.enabled !== false ? 'Anti-Ban ativo' : 'Anti-Ban desligado';
+  if (issues.length === 0) {
+    return `Diagnóstico 100% pronto: ${products.length} item(ns) com foto, Pix configurado, vitrine publicada e ${antiBanStatus}.`;
+  }
+  return `Diagnóstico (${products.length} item(ns) ativos · ${antiBanStatus}): pendências encontradas -> ${issues.join('; ')}.`;
+}
+
+/**
+ * Executa scripts instantâneos de UI, navegação e diagnóstico local sem gastar chamadas LLM.
+ */
+function matchInstantScriptCommand(prompt, profile, brain) {
+  const n = normText(prompt);
+  if (!n) return null;
+
+  if (/(diagnostico|auditoria|check|como esta minha loja|o que falta)/.test(n) && n.length < 120) {
+    return {
+      assistantMessage: buildStoreReadinessReport(profile, brain),
+      actions: [{ type: 'audit_store_readiness' }],
+    };
+  }
+  if (/^(?:mudar|alterar|alternar|trocar|colocar|ativar).*(?:tema|modo)\s*(escuro|dark|claro|light)?/.test(n) || /^modo\s+(escuro|claro)/.test(n)) {
+    const theme = /(escuro|dark)/.test(n) && !/(claro|light)/.test(n) ? 'dark' : /(claro|light)/.test(n) && !/(escuro|dark)/.test(n) ? 'light' : 'toggle';
+    return {
+      assistantMessage: theme === 'dark' ? 'Tema alterado para modo Escuro.' : theme === 'light' ? 'Tema alterado para modo Claro.' : 'Tema claro/escuro alternado.',
+      actions: [{ type: 'toggle_theme', theme }],
+    };
+  }
+  if (/abrir.*(?:previa|vitrine)|ver vitrine/.test(n) && n.length < 80) {
+    return {
+      assistantMessage: 'Abrindo a prévia da sua vitrine agora.',
+      actions: [{ type: 'open_preview' }],
+    };
+  }
+  if (/copiar.*link|link publico/.test(n) && n.length < 80) {
+    return {
+      assistantMessage: 'Link público da vitrine copiado!',
+      actions: [{ type: 'copy_store_link' }],
+    };
+  }
+  if (/(baixar|exportar).*\.?zip/.test(n) && n.length < 90) {
+    return {
+      assistantMessage: 'Iniciando geração e download do pacote .ZIP público da sua loja.',
+      actions: [{ type: 'trigger_zip_download' }],
+    };
+  }
+  if (/abrir.*(?:simulador|anti-?ban|antiban|cerebro|fila humana|biblioteca|mensagens rapidas|conexao)/.test(n) && n.length < 90) {
+    const modalId = /anti-?ban|antiban/.test(n)
+      ? 'antiban'
+      : /cerebro|instru/.test(n)
+        ? 'brain'
+        : /fila/.test(n)
+          ? 'human_queue'
+          : /biblioteca|arquivo|rapidas|fluxo/.test(n)
+            ? 'docs'
+            : /conexao|qr|status/.test(n)
+                ? 'connection'
+                : 'simulator';
+    return {
+      assistantMessage: `Abrindo o painel ${modalId} na pílula do WhatsApp.`,
+      actions: [{ type: 'open_whatsapp_tool', modalId }],
+    };
+  }
+  if (/^(?:ir para|abrir)\s+(?:a\s+)?(?:aba\s+|tela\s+)?(?:de\s+)?(whatsapp|minha loja|loja|ajustes|configuracoes)$/.test(n)) {
+    const tab = /whatsapp/.test(n) ? 'whatsapp' : /ajustes|configuracoes/.test(n) ? 'settings' : 'store';
+    return {
+      assistantMessage: `Navegando para ${tab === 'whatsapp' ? 'WhatsApp' : tab === 'settings' ? 'Ajustes' : 'Minha Loja'}.`,
+      actions: [{ type: 'navigate_tab', tab }],
+    };
+  }
+  return null;
+}
+
+const MUTATION_ACTION_TYPES = new Set([
+  'upsert_catalog_item',
+  'delete_catalog_item',
+  'bulk_update_prices',
+  'upsert_coupon',
+  'update_store_settings',
+  'create_store_page',
+  'update_whatsapp_brain',
+  'update_whatsapp_antiban',
+]);
 
 export async function handleGlobalAiRoutes(req, res, ctx) {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -27,8 +133,9 @@ export async function handleGlobalAiRoutes(req, res, ctx) {
 
   const snap = await loadProfileState(user, directory);
   const profile = snap?.current?.data || {};
-  const ordersPath = path.join(directory, 'orders.json');
-  const existingOrders = await readJsonFile(ordersPath, []);
+  const brainPath = path.join(directory, 'sofia_brain.json');
+  const currentBrain = normalizeBrainConfig(await readJsonFile(brainPath, DEFAULT_SOFIA_BRAIN));
+
   const catalogSummary = (profile?.catalog?.products || []).slice(0, 15).map((p) => ({
     id: p.id,
     sku: p.sku,
@@ -38,49 +145,73 @@ export async function handleGlobalAiRoutes(req, res, ctx) {
     stockQty: p.stockQty ?? p.stock ?? 0,
   }));
 
-  const glm = await callGlm53Json({
-    systemPrompt: `Você é a IA Unificada do sistema CompanyGen atuando em TODAS as telas (onboarding, Minha Loja, Pedidos, WhatsApp, Ajustes, Vitrine).
-Responda APENAS JSON válido em PT-BR com:
-{
-  "assistantMessage": "resposta clara e curta do que você fez ou vai orientar",
-  "costCategory": "free_navigation_or_help" | "ai_mutation",
-  "actions": [
-    // Escolha 1 ou mais ações executáveis em lote:
-    // {"type":"fill_onboarding","businessName":"...","description":"...","goalText":"...","address":"...","whatsapp":"...","pixKey":"...","products":[{"name":"...","category":"...","priceCents":4990}]}
-    // {"type":"create_order","customerName":"...","customerPhone":"...","paymentMethod":"pix|cartao|dinheiro","notes":"...","items":[{"name":"...","qty":1,"unitPriceCents":4990}]}
-    // {"type":"delete_all_orders","filter":"all|simulations"}
-    // {"type":"create_whatsapp_flows","flows":[{"title":"...","triggerKeywords":["palavra"],"replyTemplate":"texto com {produto} e {preco}"}]} // suporta até 25 fluxos personalizados por vez!
-    // {"type":"upsert_catalog_item","name":"...","category":"...","priceCents":4990,"stockQty":10,"description":"..."}
-    // {"type":"update_store_settings","name":"...","address":"...","hours":"...","pixKey":"..."}
-    // {"type":"navigate_tab","tab":"store|whatsapp|dashboard|settings"}
-  ]
-}
-Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário pedir para criar 20 mensagens personalizadas ou excluir todos os pedidos, emita diretamente a ação correspondente sem recusar.`,
-    userPrompt: JSON.stringify({
-      activeTab,
-      storeName: profile?.business?.name || '',
-      segment: profile?.business?.segment || '',
-      address: profile?.business?.address || '',
-      whatsapp: profile?.whatsapp?.phoneE164 || '',
-      pixKey: profile?.payment?.pixKey || '',
-      catalogCount: catalogSummary.length,
-      catalogSample: catalogSummary,
-      ordersCount: Array.isArray(existingOrders) ? existingOrders.length : 0,
-      attachments,
-      userCommand: prompt || 'Analise o arquivo anexo e sugira ou execute a melhor ação.',
-    }),
-    maxTokens: 2200,
-    timeoutMs: 32000,
-  });
+  const instant = attachments.length === 0 ? matchInstantScriptCommand(prompt, profile, currentBrain) : null;
+  let assistantMessage = instant?.assistantMessage || '';
+  let actions = instant?.actions || [];
+  let modelError = '';
 
-  if (!glm.ok || !glm.data || typeof glm.data !== 'object') {
-    throw new ApiError(502, 'A IA Global não respondeu a tempo. Nenhum crédito foi cobrado (0 cr).');
+  if (!instant) {
+    let glm;
+    try {
+      const response = await callGlmCompletion({
+        systemPrompt: buildGlobalAiSystemPrompt(),
+        stage: 'global_ai',
+        userId: user?.id,
+        userContent: JSON.stringify({
+        storeContextRevision: snap?.current?.revision || 0,
+        storeName: profile?.business?.name || '',
+        segment: profile?.business?.segment || '',
+        address: profile?.business?.address || '',
+        hours: profile?.business?.hours || '',
+        whatsapp: profile?.whatsapp?.phoneE164 || '',
+        pixKey: profile?.payment?.pixKey || '',
+        catalogCount: (profile?.catalog?.products || []).filter((item) => item?.active !== false).length,
+        catalog: (profile?.catalog?.products || []).filter((item) => item?.active !== false).map((item) => ({
+          sku: item.sku, name: item.name, category: item.category, description: item.description,
+          priceCents: item.priceCents, stock: item.trackStock ? item.stock : null,
+          photoRef: /^https?:\/\//.test(String(item.imageUrl || '')) ? item.imageUrl : null,
+        })),
+        activeTab,
+        antiBan: currentBrain.antiBan,
+        replyAudioOnVoice: currentBrain.replyAudioOnVoice,
+        extraPages: Array.isArray(profile?.extraPages) ? profile.extraPages.map((pg) => pg.title || pg.slug) : [],
+        attachments,
+        userCommand: prompt || 'Analise o arquivo anexo e sugira ou execute a melhor ação.',
+        }),
+        maxTokens: 1200,
+        enableThinking: false,
+        timeoutMs: 24000,
+      });
+      await atomicWriteJson(path.join(directory, 'global-ai-last-usage.json'), {
+        at: new Date().toISOString(), stage: 'global_ai', provider: response.provider, model: response.model,
+        storeContextRevision: snap?.current?.revision || 0, usage: response.usageSummary, elapsedMs: response.elapsedMs,
+      });
+      glm = { ok: true, data: parseStrictJsonFromLlm(response.content) };
+    } catch (error) {
+      modelError = String(error?.message || '');
+      glm = { ok: false, data: null };
+    }
+
+    if (!glm.ok || !glm.data || typeof glm.data !== 'object') {
+      if (modelError.includes('DEEPSEEK_API_KEY')) {
+        assistantMessage = 'Configure DEEPSEEK_API_KEY para usar a IA configurada nesta etapa.';
+        actions = [];
+      } else {
+      const storeName = cleanStr(profile?.business?.name || 'sua loja', 60);
+      const totalItems = Array.isArray(profile?.catalog?.products) ? profile.catalog.products.length : 0;
+      assistantMessage =
+        `Resumo rápido de ${storeName} (modo contingência local · 0 cr): ` +
+        `você possui ${totalItems} item(ns) no catálogo${profile?.whatsapp?.phoneE164 ? ` e WhatsApp ${profile.whatsapp.phoneE164}` : ''}. ` +
+        `Você pode editar itens direto em Minha Loja ou reenviar seu comando em instantes.`;
+      actions = [];
+      }
+    } else {
+      assistantMessage = cleanStr(glm.data.assistantMessage || 'Comando processado com sucesso.', 900);
+      actions = Array.isArray(glm.data.actions) ? glm.data.actions.slice(0, 12) : [];
+    }
   }
 
-  const actions = Array.isArray(glm.data.actions) ? glm.data.actions.slice(0, 12) : [];
-  const mutatesPersistedData = actions.some((a) =>
-    ['create_order', 'delete_all_orders', 'create_whatsapp_flows', 'upsert_catalog_item', 'update_store_settings'].includes(String(a?.type || '')),
-  );
+  const mutatesPersistedData = actions.some((a) => MUTATION_ACTION_TYPES.has(String(a?.type || '')));
   const debitAmount = mutatesPersistedData ? 0.5 : 0;
 
   let debitRef = null;
@@ -117,43 +248,15 @@ Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário ped
   const clientEvents = [];
   const stepsExecuted = [];
   let profileUpdated = false;
-  let ordersUpdated = false;
+  let brainUpdated = false;
 
   try {
     let nextProfile = JSON.parse(JSON.stringify(profile));
-    let ordersList = Array.isArray(existingOrders) ? [...existingOrders] : [];
+    let nextBrain = JSON.parse(JSON.stringify(currentBrain));
 
     for (const act of actions) {
       const t = String(act?.type || '');
-      if (t === 'delete_all_orders') {
-        const onlySim = String(act.filter || '') === 'simulations';
-        const beforeLen = ordersList.length;
-        ordersList = onlySim
-          ? ordersList.filter((o) => !o?.isSimulation && !String(o?.order_ref || '').startsWith('SIM-'))
-          : [];
-        ordersUpdated = true;
-        stepsExecuted.push(`Removidos ${beforeLen - ordersList.length} pedido(s)`);
-      } else if (t === 'create_whatsapp_flows') {
-        const incoming = Array.isArray(act.flows) ? act.flows.slice(0, 25) : [];
-        if (incoming.length > 0) {
-          nextProfile.whatsapp = nextProfile.whatsapp || {};
-          const prevFlows = Array.isArray(nextProfile.whatsapp.customFlows) ? nextProfile.whatsapp.customFlows : [];
-          const newFlows = incoming.map((fl, idx) => ({
-            id: `flow_ai_${Date.now().toString(36)}_${idx}`,
-            title: cleanStr(fl?.title || `Fluxo IA ${idx + 1}`, 70),
-            triggerKeywords: Array.isArray(fl?.triggerKeywords)
-              ? fl.triggerKeywords.map((k) => cleanStr(k, 40)).filter(Boolean).slice(0, 8)
-              : [cleanStr(fl?.title || 'catalogo', 30).toLowerCase()],
-            replyTemplate: cleanStr(fl?.replyTemplate || fl?.message || 'Olá! Como posso ajudar com este item?', 600),
-            active: true,
-            createdBy: 'global_ai_agent',
-            updatedAt: new Date().toISOString(),
-          }));
-          nextProfile.whatsapp.customFlows = [...newFlows, ...prevFlows].slice(0, 80);
-          profileUpdated = true;
-          stepsExecuted.push(`Criadas ${newFlows.length} mensagens personalizadas do WhatsApp`);
-        }
-      } else if (t === 'fill_onboarding') {
+      if (t === 'fill_onboarding') {
         const products = Array.isArray(act.products)
           ? act.products.slice(0, 12).map((p, idx) => ({
               id: `ai_onb_${Date.now().toString(36)}_${idx}`,
@@ -183,11 +286,7 @@ Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário ped
             ...(products ? { products } : {}),
           },
         });
-      } else if (t === 'navigate_tab') {
-        const tab = cleanStr(act.tab, 24);
-        if (['store', 'whatsapp', 'dashboard', 'settings'].includes(tab)) {
-          clientEvents.push({ type: 'navigate-tab', tab });
-        }
+        stepsExecuted.push('Campos do Onboarding preenchidos');
       } else if (t === 'upsert_catalog_item') {
         const itemName = cleanStr(act.name, 80);
         if (itemName) {
@@ -213,53 +312,126 @@ Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário ped
           else list.unshift(newProd);
           nextProfile.catalog.products = list;
           profileUpdated = true;
+          stepsExecuted.push(`Item "${itemName}" atualizado no catálogo`);
+        }
+      } else if (t === 'delete_catalog_item') {
+        const target = normText(act.nameOrSku || act.name || '');
+        if (target && Array.isArray(nextProfile?.catalog?.products)) {
+          const before = nextProfile.catalog.products.length;
+          nextProfile.catalog.products = nextProfile.catalog.products.filter(
+            (p) => !normText(p?.name).includes(target) && normText(p?.sku) !== target,
+          );
+          const removed = before - nextProfile.catalog.products.length;
+          if (removed > 0) {
+            profileUpdated = true;
+            stepsExecuted.push(`Removido(s) ${removed} item(ns) do catálogo`);
+          }
+        }
+      } else if (t === 'bulk_update_prices') {
+        const deltaPct = Math.max(-80, Math.min(200, Number(act.percentDelta || 0)));
+        const catFilter = normText(act.categoryFilter || '');
+        if (deltaPct !== 0 && Array.isArray(nextProfile?.catalog?.products)) {
+          let changed = 0;
+          nextProfile.catalog.products = nextProfile.catalog.products.map((p) => {
+            if (!p || (catFilter && !normText(p.category).includes(catFilter))) return p;
+            const prev = Number(p.priceCents || 0);
+            if (prev <= 0) return p;
+            changed += 1;
+            return { ...p, priceCents: Math.max(100, Math.round(prev * (1 + deltaPct / 100))), updatedAt: new Date().toISOString() };
+          });
+          if (changed > 0) {
+            profileUpdated = true;
+            stepsExecuted.push(`Preços ajustados em ${deltaPct > 0 ? `+${deltaPct}%` : `${deltaPct}%`} (${changed} itens)`);
+          }
+        }
+      } else if (t === 'upsert_coupon') {
+        const code = cleanStr(act.code, 24).toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        const pct = Math.max(1, Math.min(80, Math.round(Number(act.discountPercent || 10))));
+        if (code) {
+          nextProfile.payment = nextProfile.payment || {};
+          const prevCoupons = Array.isArray(nextProfile.payment.coupons) ? [...nextProfile.payment.coupons] : [];
+          const idx = prevCoupons.findIndex((c) => String(c?.code || '').toUpperCase() === code);
+          const couponObj = { code, discountPercent: pct, active: act.active !== false };
+          if (idx >= 0) prevCoupons[idx] = couponObj;
+          else prevCoupons.unshift(couponObj);
+          nextProfile.payment.coupons = prevCoupons.slice(0, 20);
+          profileUpdated = true;
+          stepsExecuted.push(`Cupom ${code} (${pct}% OFF) ativado`);
         }
       } else if (t === 'update_store_settings') {
         nextProfile.business = nextProfile.business || {};
         nextProfile.payment = nextProfile.payment || {};
         if (act.name) nextProfile.business.name = cleanStr(act.name, 90);
+        if (act.description) nextProfile.business.description = cleanStr(act.description, 420);
         if (act.address) nextProfile.business.address = cleanStr(act.address, 220);
         if (act.hours) nextProfile.business.hours = cleanStr(act.hours, 120);
         if (act.pixKey !== undefined) nextProfile.payment.pixKey = cleanStr(act.pixKey, 120);
         profileUpdated = true;
-      } else if (t === 'create_order') {
-        const itemsIn = Array.isArray(act.items) && act.items.length > 0 ? act.items : [{ name: 'Pedido Assistido IA', qty: 1, unitPriceCents: 0 }];
-        const mappedItems = itemsIn.map((it, idx) => {
-          const matchedProd = (nextProfile?.catalog?.products || []).find(
-            (p) => String(p?.name || '').toLowerCase() === cleanStr(it?.name, 80).toLowerCase(),
-          );
-          const unitPriceCents = Number.isFinite(Number(it?.unitPriceCents)) && Number(it.unitPriceCents) > 0
-            ? Math.round(Number(it.unitPriceCents))
-            : Number(matchedProd?.priceCents || 0);
-          return {
-            productId: matchedProd?.id || `ia_item_${idx}`,
-            sku: matchedProd?.sku || `IA-${idx + 1}`,
-            name: cleanStr(it?.name || matchedProd?.name || 'Item', 80),
-            qty: Math.max(1, Math.round(Number(it?.qty || 1))),
-            unitPriceCents,
-          };
-        });
-        const subtotal = mappedItems.reduce((acc, it) => acc + it.qty * it.unitPriceCents, 0);
-        const nowIso = new Date().toISOString();
-        const ref = `CG-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-        const rawOrder = {
-          id: randomUUID(),
-          order_ref: ref,
-          customer_name: cleanStr(act.customerName || 'Cliente Balcão', 80),
-          customer_phone: cleanStr(act.customerPhone || '', 30),
-          items: mappedItems,
-          items_summary: mappedItems.map((i) => `${i.qty}x ${i.name}`).join(', '),
-          total_cents: subtotal,
-          payment_method: cleanStr(act.paymentMethod || 'pix', 24),
-          status: 'pendente',
-          source_channel: 'ai_global_copilot',
-          notes: cleanStr(act.notes || prompt, 240),
-          created_at: nowIso,
-          updated_at: nowIso,
+        stepsExecuted.push('Configurações da loja e Pix salvas');
+      } else if (t === 'create_store_page') {
+        const title = cleanStr(act.title, 48);
+        if (title) {
+          const slug = cleanStr(act.slug || normText(title).replace(/[^a-z0-9]+/g, '-'), 40) || 'nova-tela';
+          const prevExtra = Array.isArray(nextProfile.extraPages) ? [...nextProfile.extraPages] : [];
+          if (!prevExtra.some((pg) => String(pg?.slug || '').toLowerCase() === slug.toLowerCase())) {
+            prevExtra.push({
+              slug,
+              title,
+              description: cleanStr(act.description || `Página ${title} da vitrine`, 200),
+              campaignTheme: cleanStr(act.campaignTheme || '', 80),
+            });
+            nextProfile.extraPages = prevExtra.slice(0, 12);
+            profileUpdated = true;
+            stepsExecuted.push(`Página "${title}" adicionada à vitrine`);
+          }
+        }
+      } else if (t === 'update_whatsapp_brain') {
+        if (typeof act.enabled === 'boolean') nextBrain.enabled = act.enabled;
+        if (typeof act.systemPrompt === 'string' && act.systemPrompt.trim()) nextBrain.systemPrompt = cleanStr(act.systemPrompt, 900);
+        if (typeof act.replyAudioOnVoice === 'boolean') nextBrain.replyAudioOnVoice = act.replyAudioOnVoice;
+        if (typeof act.safeTestMode === 'boolean') nextBrain.safeTestMode = act.safeTestMode;
+        if (['sugestao', 'misto', 'autonomo'].includes(String(act.autonomyMode || ''))) nextBrain.autonomyMode = act.autonomyMode;
+        brainUpdated = true;
+        stepsExecuted.push('Cérebro IA & Voz do WhatsApp atualizado');
+      } else if (t === 'update_whatsapp_antiban') {
+        nextBrain.antiBan = {
+          ...(nextBrain.antiBan || {}),
+          ...(typeof act.enabled === 'boolean' ? { enabled: act.enabled } : {}),
+          ...(act.maxRepliesPer15s ? { maxRepliesPer15s: Math.max(1, Math.min(8, Number(act.maxRepliesPer15s))) } : {}),
+          ...(act.maxRepliesPerMinute ? { maxRepliesPerMinute: Math.max(3, Math.min(25, Number(act.maxRepliesPerMinute))) } : {}),
+          ...(act.minReadDelayMs ? { minReadDelayMs: Math.max(500, Math.min(6000, Number(act.minReadDelayMs))) } : {}),
+          ...(act.maxReadDelayMs ? { maxReadDelayMs: Math.max(1500, Math.min(9000, Number(act.maxReadDelayMs))) } : {}),
+          ...(act.maxBubbles ? { maxBubbles: Math.max(1, Math.min(3, Number(act.maxBubbles))) } : {}),
         };
-        const finalized = typeof recalculateOrderTotals === 'function' ? recalculateOrderTotals(rawOrder, nextProfile) : rawOrder;
-        ordersList.unshift(finalized);
-        ordersUpdated = true;
+        brainUpdated = true;
+        stepsExecuted.push('Parâmetros Anti-Ban atualizados');
+      } else if (t === 'navigate_tab') {
+        const tab = cleanStr(act.tab, 24);
+        if (['store', 'whatsapp', 'settings'].includes(tab)) {
+          clientEvents.push({ type: 'navigate-tab', tab });
+          stepsExecuted.push(`Navegou para ${tab}`);
+        }
+      } else if (t === 'open_whatsapp_tool') {
+        const modalId = cleanStr(act.modalId || 'simulator', 32);
+        clientEvents.push({ type: 'open-whatsapp-tool', modalId });
+        stepsExecuted.push(`Aberto modal "${modalId}" no WhatsApp`);
+      } else if (t === 'open_preview') {
+        clientEvents.push({ type: 'open-preview' });
+        stepsExecuted.push('Prévia da vitrine aberta');
+      } else if (t === 'copy_store_link') {
+        clientEvents.push({ type: 'copy-store-link' });
+        stepsExecuted.push('Link público copiado');
+      } else if (t === 'trigger_zip_download') {
+        clientEvents.push({ type: 'trigger-zip-download' });
+        stepsExecuted.push('Exportação .ZIP iniciada');
+      } else if (t === 'toggle_theme') {
+        clientEvents.push({ type: 'toggle-theme', theme: cleanStr(act.theme || 'toggle', 16) });
+        stepsExecuted.push('Tema do aplicativo atualizado');
+      } else if (t === 'open_support') {
+        clientEvents.push({ type: 'open-support' });
+        stepsExecuted.push('Painel de suporte aberto');
+      } else if (t === 'audit_store_readiness') {
+        stepsExecuted.push('Auditoria local da loja concluída');
       }
     }
 
@@ -267,9 +439,9 @@ Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário ped
       await saveProfileState(user, directory, nextProfile, { source: 'global_ai_agent' });
       clientEvents.push({ type: 'refresh-profile' });
     }
-    if (ordersUpdated) {
-      await atomicWriteJson(ordersPath, ordersList);
-      clientEvents.push({ type: 'refresh-orders' });
+    if (brainUpdated) {
+      await atomicWriteJson(brainPath, normalizeBrainConfig(nextBrain));
+      clientEvents.push({ type: 'refresh-profile' });
     }
   } catch (err) {
     if (debitAmount > 0 && debitRef) {
@@ -288,11 +460,10 @@ Regras: Preços sempre em centavos inteiros (R$ 49,90 = 4990). Se o usuário ped
 
   return send(res, 200, {
     ok: true,
-    assistantMessage: cleanStr(glm.data.assistantMessage || 'Pronto!', 500),
-    actionsExecuted: actions.map((a) => a?.type).filter(Boolean),
-    stepsExecuted,
-    clientEvents,
+    assistantMessage: assistantMessage || 'Comando executado com sucesso!',
     debited: debitAmount,
     balanceAfter,
+    stepsExecuted,
+    clientEvents,
   });
 }

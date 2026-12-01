@@ -8,16 +8,25 @@ import {
 } from '@/utils/xlsx-io';
 import {
   buildDefaultMensagemMolde,
+  formatCurrencyBRL,
   type CatalogItemType,
   type CatalogProduct,
 } from '@/schemas/profile.schema';
 import { normalizeSpreadsheetItemType } from '@/schemas/formula-v9.schema';
 import {
+  useMultiSpreadsheetQueue,
+  type NormalizedCatalogProduct,
+  type SpreadsheetRole,
+} from '@/hooks/useMultiSpreadsheetQueue';
+import {
+  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Download,
   FileSpreadsheet,
+  RotateCcw,
   Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -31,6 +40,7 @@ export interface TransformedCatalogProduct {
   description: string;
   variants: string[];
   stock_qty: number;
+  imageUrl?: string;
   itemType?: CatalogItemType;
   prazoOuDuracao?: string;
   itensInclusosKit?: string[];
@@ -104,8 +114,8 @@ function toCatalogProductList(items: TransformedCatalogProduct[]): CatalogProduc
       variation,
       stock: Number.isFinite(item.stock_qty) ? item.stock_qty : 0,
       active: item.active !== false,
-      imageUrl: '',
-      approvedAsset: false,
+      imageUrl: String(item.imageUrl || '').trim(),
+      approvedAsset: Boolean(item.imageUrl && !String(item.imageUrl).startsWith('data:image/svg+xml')),
       itemType,
       prazoOuDuracao,
       itensInclusosKit,
@@ -192,6 +202,7 @@ async function localFallbackTransform(
   const variationCol = findCol([/\b(variacao|variacoes|grade|tam|tamanho|cor|sabor|opcao|opcoes|peso|medida)\b/]);
   const skuCol = findCol([/\b(sku|codigo|cod|ref|referencia)\b/, /\b(id_item|id)\b/]);
   const stockCol = findCol([/\b(estoque|qtd|quantidade|saldo|disponivel|stock)\b/]);
+  const imageCol = findCol([/\b(imagem|image|foto|photo|url|img|picture|thumbnail|image_url|imageurl)\b/]);
 
   const idxOf = (col: string | null) => (col ? sheet.headers.indexOf(col) : -1);
   const products: TransformedCatalogProduct[] = [];
@@ -207,6 +218,9 @@ async function localFallbackTransform(
     const vIdx = idxOf(variationCol);
     const sIdx = idxOf(skuCol);
     const qIdx = idxOf(stockCol);
+    const imgIdx = idxOf(imageCol);
+    const rawImage = (imgIdx >= 0 ? row[imgIdx] : '').trim();
+    const safeImageUrl = /^https?:\/\/|^data:image\/(?!svg\+xml)/i.test(rawImage) ? rawImage : '';
     const rawVar = (vIdx >= 0 ? row[vIdx] : '').trim();
     const qtyParsed = parseInt(((qIdx >= 0 ? row[qIdx] : '') || '').replace(/\D/g, ''), 10);
 
@@ -232,6 +246,7 @@ async function localFallbackTransform(
       description: itemDesc,
       variants: variantsList,
       stock_qty: Number.isFinite(qtyParsed) ? qtyParsed : 10,
+      imageUrl: safeImageUrl,
       itemType: inferredType,
       prazoOuDuracao: '',
       itensInclusosKit: [],
@@ -294,6 +309,50 @@ async function localFallbackTransform(
   };
 }
 
+const SPREADSHEET_ROLE_OPTIONS: Array<{ id: SpreadsheetRole; label: string }> = [
+  { id: 'catalog', label: 'Catálogo' },
+  { id: 'price_variant', label: 'Preços / Grade' },
+  { id: 'stock', label: 'Estoque' },
+  { id: 'shipping', label: 'Frete' },
+  { id: 'promotion', label: 'Promoções' },
+];
+
+function normalizedDocToCatalogProducts(
+  items: NormalizedCatalogProduct[],
+  enrichedBySku: Map<string, { resumoComercial?: string; mensagensWhatsApp?: { apresentacao?: string } }>,
+): CatalogProduct[] {
+  const now = new Date().toISOString();
+  return items.map((item, idx) => {
+    const rich = enrichedBySku.get(item.sku);
+    const priceCents = item.priceCents ?? 0;
+    const variation = item.variantLabel || 'Padrão';
+    const itemImageUrl = String((item as { imageUrl?: string }).imageUrl || '').trim();
+    return {
+      id: item.productId || `${item.sku}-${idx + 1}`.toLowerCase().replace(/[^a-z0-9-_]+/g, '-'),
+      sku: item.sku,
+      name: item.name,
+      category: item.categoryId || 'Geral',
+      description: rich?.resumoComercial || item.description || item.name,
+      priceCents,
+      variation,
+      stock: item.stockTracked && item.stockQty !== null ? item.stockQty : 0,
+      active: true,
+      imageUrl: itemImageUrl,
+      approvedAsset: Boolean(itemImageUrl && !itemImageUrl.startsWith('data:image/svg+xml')),
+      itemType: 'produto_fisico',
+      mensagemMolde:
+        rich?.mensagensWhatsApp?.apresentacao ||
+        buildDefaultMensagemMolde({
+          name: item.name,
+          priceCents,
+          variation,
+          itemType: 'produto_fisico',
+        }),
+      updatedAt: now,
+    };
+  });
+}
+
 export function UniversalCatalogXlsxModal({
   open,
   onClose,
@@ -309,6 +368,24 @@ export function UniversalCatalogXlsxModal({
   const [error, setError] = useState<string | null>(null);
   const [sourceFilename, setSourceFilename] = useState('');
   const [result, setResult] = useState<TransformCatalogResponse | null>(null);
+
+  const {
+    queue,
+    catalogDoc,
+    enrichedItems,
+    enrichSummary,
+    ingesting,
+    enriching,
+    canUndo,
+    queueError,
+    enqueueFiles,
+    setItemRole,
+    removeQueueItem,
+    ingestQueue,
+    resolveConflict,
+    undoLastIngest,
+    run100PercentEnrich,
+  } = useMultiSpreadsheetQueue(ownerUser);
 
   const handleClose = () => {
     onClose?.();
@@ -370,10 +447,14 @@ export function UniversalCatalogXlsxModal({
     }
   };
 
-  const handleFileChange = async (file?: File) => {
-    if (!file) return;
-    const buffer = await file.arrayBuffer();
-    await processSpreadsheet(new Uint8Array(buffer), file.name);
+  const handleFilesSelected = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    await enqueueFiles(fileList);
+    if (fileList.length === 1 && queue.length === 0) {
+      const first = fileList[0];
+      const buf = await first.arrayBuffer();
+      await processSpreadsheet(new Uint8Array(buf), first.name);
+    }
     if (fileRef.current) fileRef.current.value = '';
   };
 
@@ -403,11 +484,42 @@ export function UniversalCatalogXlsxModal({
     await processSpreadsheet(sampleBytes, 'fornecedor_catalogo_complexo.xlsx');
   };
 
+  const handleLoadMultiSampleConflict = async () => {
+    const sheetCatalog = await buildXlsxUint8Array([
+      {
+        name: 'Catalogo_Principal',
+        headers: ['SKU', 'Produto', 'Categoria', 'Preco', 'Estoque'],
+        rows: [
+          ['0042', 'Vela Lavanda Artesanal 220g', 'Aromas', '49,90', 30],
+          ['0091', 'Difusor Capim-Limão 250ml', 'Aromas', '119,00', 12],
+        ],
+      },
+    ]);
+    const sheetPromoPrice = await buildXlsxUint8Array([
+      {
+        name: 'Tabela_Atualizada',
+        headers: ['SKU', 'Produto', 'Preco', 'Saldo'],
+        rows: [
+          ['0042', 'Vela Lavanda Artesanal 220g', '44,90', 22],
+          ['0091', 'Difusor Capim-Limão 250ml', '119,00', 12],
+        ],
+      },
+    ]);
+    const fileA = new File([sheetCatalog as unknown as BlobPart], 'catalogo_loja.xlsx');
+    const fileB = new File([sheetPromoPrice as unknown as BlobPart], 'tabela_precos_atualizada.xlsx');
+    await enqueueFiles([fileA, fileB]);
+  };
+
   const handleImportToStore = async () => {
-    if (!result?.products.length) return;
+    const enrichedMap = new Map(enrichedItems.map((it) => [it.sku, it]));
+    const hasNormalized = Boolean(catalogDoc && catalogDoc.products.length > 0);
+    if (!hasNormalized && !result?.products.length) return;
     setImporting(true);
     try {
-      await onImportProducts(toCatalogProductList(result.products));
+      const payload = hasNormalized
+        ? normalizedDocToCatalogProducts(catalogDoc!.products, enrichedMap)
+        : toCatalogProductList(result!.products);
+      await onImportProducts(payload);
       handleClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao importar produtos na loja.');
@@ -426,10 +538,14 @@ export function UniversalCatalogXlsxModal({
     { targetField: 'stock', sourceColumn: result?.columnMapping.stockCol || null, sourceIndex: 6, detectedBy: 'ai' },
   ];
 
+  const activeError = queueError || error;
+  const unresolvedConflicts = (catalogDoc?.conflicts || []).filter((c) => c.status === 'unresolved');
+  const importableCount = catalogDoc?.products.length || result?.products.length || 0;
+
   return (
     <div
       data-testid="tela-08-xls-universal-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/25 p-3 sm:p-6"
       style={{
         opacity: entered ? 1 : 0,
         transition: 'opacity 180ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -444,8 +560,8 @@ export function UniversalCatalogXlsxModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Conversor Universal de Planilhas com IA"
-        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-2xl border border-[#27272A] bg-[#09090B] text-[#FFFFFF] shadow-sm overflow-hidden"
+        aria-label="Importador de Planilhas do Catálogo"
+        className="w-full max-w-5xl max-h-[92vh] flex flex-col rounded-2xl border border-[#E2E8F0] bg-white text-[#0F172A] shadow-lg overflow-hidden"
         style={{
           transform: entered
             ? 'translate3d(0, 0, 0) scale3d(1, 1, 1)'
@@ -454,129 +570,289 @@ export function UniversalCatalogXlsxModal({
           willChange: 'transform, opacity',
         }}
       >
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#27272A] bg-[#121215] px-5 py-4">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-md border border-[#27272A] bg-[#18181B] px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                <FileSpreadsheet className="w-3.5 h-3.5" />
-                TELA 08-XLS · IA Universal
-              </span>
-              {result && (
-                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                  <Sparkles className="w-3 h-3" />
-                  {result.modelUsed}
-                </span>
-              )}
-            </div>
-            <h2 className="mt-1.5 text-lg font-extrabold text-[#FFFFFF]">
-              Importador & Padronizador Universal (.XLSX / .XLS / .CSV / .TSV)
+            <h2 className="text-lg font-extrabold text-[#0F172A] flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-[#0B4DB8]" />
+              Importar Planilhas do Catálogo (até 5 arquivos)
             </h2>
+            <p className="text-xs text-[#475569] mt-0.5">
+              Envie catálogo, preços, estoque, frete ou promoções em .xlsx, .xls, .csv ou .tsv (máx. 10 MB/arquivo · 25 MB no lote).
+            </p>
           </div>
 
           <button
             type="button"
             onClick={handleClose}
-            aria-label="Fechar modal"
-            className="min-h-[44px] rounded-xl border border-[#27272A] bg-[#18181B] px-4 text-xs font-bold text-[#FFFFFF] hover:bg-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
+            aria-label="Fechar janela"
+            className="min-h-[44px] rounded-xl border border-[#E2E8F0] bg-white px-4 text-xs font-bold text-[#0F172A] hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <X className="w-4 h-4" />
             Fechar
           </button>
         </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 bg-[#09090B]">
-          {/* Upload + 1-click Complex Sample Bar */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-5 bg-white">
+          {/* Upload múltiplo 1..5 + Exemplos */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
-            <div className="md:col-span-7 rounded-2xl border-2 border-dashed border-[#27272A] hover:border-emerald-500/70 bg-[#121215] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 transition-colors">
+            <div className="md:col-span-7 rounded-2xl border-2 border-dashed border-[#CBD5E1] hover:border-[#0B4DB8] bg-[#F8FAFC] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="space-y-1">
-                <p className="text-xs font-bold text-[#FFFFFF]">
-                  Envie a planilha do seu fornecedor ou ERP (.xlsx, .xls, .csv, .tsv)
+                <p className="text-xs font-bold text-[#0F172A]">
+                  Adicionar planilhas na fila ({queue.length}/5 arquivos)
                 </p>
-                <p className="text-[11px] text-[#E4E4E7]/75">
+                <p className="text-[11px] text-[#475569]">
                   {sourceFilename
-                    ? `Arquivo ativo: ${sourceFilename}`
-                    : 'Aceita Excel moderno, SpreadsheetML 2003, tabelas HTML de ERP e CSV (; / ,).'}
+                    ? `Último arquivo lido: ${sourceFilename}`
+                    : 'Você pode enviar 1 arquivo único ou combinar até 5 tabelas.'}
                 </p>
               </div>
               <input
                 ref={fileRef}
                 data-testid="xlsx-catalog-upload-input"
                 type="file"
+                multiple
                 accept=".xlsx,.xls,.csv,.tsv"
                 className="hidden"
-                onChange={e => void handleFileChange(e.target.files?.[0])}
+                onChange={e => void handleFilesSelected(e.target.files)}
               />
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || ingesting || queue.length >= 5}
                 onClick={() => fileRef.current?.click()}
-                className="shrink-0 min-h-[44px] rounded-xl border border-[#27272A] bg-[#18181B] hover:border-emerald-500 px-4 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-2 cursor-pointer"
+                className="shrink-0 min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:border-[#0B4DB8] px-4 text-xs font-bold text-[#0F172A] inline-flex items-center gap-2 cursor-pointer"
               >
-                <Upload className="w-4 h-4 text-emerald-400" />
-                {loading ? 'Analisando...' : 'Escolher Arquivo'}
+                <Upload className="w-4 h-4 text-[#0B4DB8]" />
+                {loading ? 'Lendo...' : 'Escolher Arquivos'}
               </button>
             </div>
 
-            <button
-              type="button"
-              data-testid="load-complex-xlsx-sample-btn"
-              disabled={loading}
-              onClick={() => void handleLoadComplexSample()}
-              className="md:col-span-5 min-h-[44px] rounded-2xl border border-emerald-500/50 bg-emerald-950/35 hover:bg-emerald-950/55 px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer"
-            >
-              <div>
-                <div className="text-xs font-extrabold text-emerald-300">
+            <div className="md:col-span-5 flex flex-col gap-2">
+              <button
+                type="button"
+                data-testid="load-complex-xlsx-sample-btn"
+                disabled={loading}
+                onClick={() => void handleLoadComplexSample()}
+                className="min-h-[44px] rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#0B4DB8] px-4 py-2 text-left flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <div className="text-xs font-bold text-[#0F172A]">
                   Carregar Planilha Externa de Exemplo (.XLSX Complexo)
                 </div>
-                <div className="text-[11px] text-[#E4E4E7]/80 mt-0.5">
-                  Gera um .xlsx real despadronizado em memória e testa o mapeamento IA
-                </div>
-              </div>
-              <Sparkles className="w-5 h-5 shrink-0 text-emerald-400" />
-            </button>
+                <Sparkles className="w-4 h-4 shrink-0 text-[#0B4DB8]" />
+              </button>
+
+              <button
+                type="button"
+                data-testid="load-multi-xlsx-sample-btn"
+                disabled={loading || ingesting}
+                onClick={() => void handleLoadMultiSampleConflict()}
+                className="min-h-[44px] rounded-xl border border-[#E2E8F0] bg-white hover:border-[#0B4DB8] px-4 py-2 text-left flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <span className="text-xs font-semibold text-[#334155]">
+                  Simular 2 Planilhas + Conflito de Preço
+                </span>
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+              </button>
+            </div>
           </div>
 
-          {error && (
-            <div className="rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs text-rose-200">
-              {error}
+          {activeError && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-800">
+              {activeError}
             </div>
+          )}
+
+          {/* Fila de 1..5 planilhas */}
+          {queue.length > 0 && (
+            <section data-testid="multi-xlsx-queue-panel" className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-[#0F172A]">
+                  Planilhas selecionadas ({queue.length}/5)
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canUndo && (
+                    <button
+                      type="button"
+                      onClick={() => void undoLastIngest()}
+                      className="min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#334155] hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Desfazer última unificação
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="ingest-multi-xlsx-btn"
+                    disabled={ingesting}
+                    onClick={() => void ingestQueue()}
+                    className="min-h-[44px] rounded-xl bg-[#0B4DB8] hover:bg-[#083B9A] disabled:opacity-40 px-4 text-xs font-bold text-white inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    {ingesting ? 'Unificando...' : 'Unificar Planilhas no Catálogo'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {queue.map((item) => (
+                  <div key={item.id} className="rounded-xl border border-[#E2E8F0] bg-white p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#0F172A] truncate">{item.filename}</p>
+                      <p className="text-[11px] text-[#64748B]">{(item.bytes / 1024).toFixed(1)} KB</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {SPREADSHEET_ROLE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setItemRole(item.id, opt.id)}
+                          className={`min-h-[36px] px-2.5 rounded-lg border text-[11px] font-semibold cursor-pointer ${
+                            item.role === opt.id
+                              ? 'border-[#0B4DB8] bg-[#EFF6FF] text-[#0B4DB8]'
+                              : 'border-[#E2E8F0] bg-white text-[#475569]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        aria-label={`Remover ${item.filename}`}
+                        onClick={() => removeQueueItem(item.id)}
+                        className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-[#E2E8F0] text-[#64748B] hover:text-rose-700 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Painel Lado a Lado de Conflitos */}
+          {catalogDoc && catalogDoc.conflicts.length > 0 && (
+            <section data-testid="catalog-conflicts-panel" className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-amber-950">
+                  Conflitos entre planilhas ({unresolvedConflicts.length} pendente(s))
+                </h3>
+                <span className="text-[11px] text-amber-800">
+                  Escolha qual valor vale sem sobrescrever em silêncio
+                </span>
+              </div>
+              <div className="space-y-2">
+                {catalogDoc.conflicts.map((conf) => (
+                  <div key={conf.id} className="rounded-xl border border-amber-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold text-[#0F172A]">
+                        Código {conf.sku} · {conf.field === 'priceCents' ? 'Preço diferente' : 'Estoque diferente'}
+                      </p>
+                      <p className="text-[11px] text-[#64748B]">
+                        {conf.status === 'resolved' ? 'Resolvido' : 'Escolha o valor oficial:'}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {conf.candidates.map((cand, idx) => {
+                        const label = conf.field === 'priceCents'
+                          ? formatCurrencyBRL(Number(cand.value))
+                          : `${cand.value} un.`;
+                        const active = conf.status === 'resolved' && conf.resolution === cand.value;
+                        return (
+                          <button
+                            key={`${conf.id}-${idx}`}
+                            type="button"
+                            onClick={() => void resolveConflict(conf.id, cand.value)}
+                            className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer ${
+                              active
+                                ? 'border-[#0B4DB8] bg-[#EFF6FF] text-[#0B4DB8]'
+                                : 'border-[#CBD5E1] bg-white text-[#0F172A] hover:border-[#0B4DB8]'
+                            }`}
+                          >
+                            {label} · {cand.source.sheet}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Analisador 100% do Catálogo em Lotes */}
+          {catalogDoc && catalogDoc.products.length > 0 && (
+            <section data-testid="catalog-100-enrich-panel" className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-bold text-[#0F172A]">
+                    Preparar argumentos e respostas para 100% dos produtos ({catalogDoc.products.length} itens)
+                  </h3>
+                  <p className="text-[11px] text-[#475569]">
+                    Percorre todo o catálogo em lotes sem pular nenhum produto, gerando 5 mensagens de atendimento por item.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="enrich-catalog-100-btn"
+                  disabled={enriching}
+                  onClick={() => void run100PercentEnrich()}
+                  className="min-h-[44px] rounded-xl border border-[#0B4DB8] bg-white hover:bg-[#EFF6FF] px-4 text-xs font-bold text-[#0B4DB8] cursor-pointer"
+                >
+                  {enriching ? 'Analisando catálogo...' : 'Analisar 100% dos Produtos'}
+                </button>
+              </div>
+              {enrichSummary && (
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                  Cobertura concluída: {enrichSummary.processedCount} de {enrichSummary.totalProducts} produtos ({enrichSummary.coveragePercent}%).
+                </div>
+              )}
+              {enrichedItems.length > 0 && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                  {enrichedItems.slice(0, 4).map((it) => (
+                    <div key={it.sku} className="rounded-xl border border-[#E2E8F0] bg-white p-3 space-y-1">
+                      <p className="text-xs font-bold text-[#0F172A]">{it.sku} — {it.resumoComercial}</p>
+                      <p className="text-[11px] text-[#475569]">{it.mensagensWhatsApp.apresentacao}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           )}
 
           {result && (
             <div className="space-y-5">
               {/* Auditable Mapping Table */}
-              <section className="rounded-2xl border border-[#27272A] bg-[#121215] overflow-hidden">
-                <div className="border-b border-[#27272A] bg-[#18181B] px-4 py-3 flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#F4F4F5]">
-                    Auditoria de Mapeamento de Colunas (Coluna Original → Campo CompanyGen)
+              <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] overflow-hidden">
+                <div className="border-b border-[#E2E8F0] bg-white px-4 py-3 flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#0F172A]">
+                    Mapeamento de Colunas Detectado
                   </h3>
-                  <span className="text-[11px] font-mono text-emerald-300">
+                  <span className="text-[11px] font-mono text-[#0B4DB8]">
                     {result.totalRows} produto(s) padronizados
                   </span>
                 </div>
-                <div className="overflow-x-auto">
+                <div className="overflow-x-auto bg-white">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#27272A] text-[#E4E4E7]/75">
+                      <tr className="border-b border-[#E2E8F0] text-[#64748B]">
                         <th className="px-4 py-2.5 font-semibold">Coluna Original</th>
                         <th className="px-2 py-2.5"></th>
-                        <th className="px-4 py-2.5 font-semibold">Campo CompanyGen</th>
-                        <th className="px-4 py-2.5 font-semibold">Motor</th>
+                        <th className="px-4 py-2.5 font-semibold">Campo na Loja</th>
+                        <th className="px-4 py-2.5 font-semibold">Origem</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#27272A]/70">
+                    <tbody className="divide-y divide-[#E2E8F0]">
                       {mappingEntries.map(entry => (
                         <tr key={entry.targetField}>
-                          <td className="px-4 py-2 font-mono text-[#FFFFFF]">
-                            {entry.sourceColumn || <span className="text-[#E4E4E7]/45">(não detectada)</span>}
+                          <td className="px-4 py-2 font-mono text-[#0F172A]">
+                            {entry.sourceColumn || <span className="text-[#94A3B8]">(não detectada)</span>}
                           </td>
-                          <td className="px-2 py-2 text-emerald-400">
+                          <td className="px-2 py-2 text-[#0B4DB8]">
                             <ArrowRight className="w-3.5 h-3.5" />
                           </td>
-                          <td className="px-4 py-2 font-semibold text-emerald-300">
+                          <td className="px-4 py-2 font-semibold text-[#0F172A]">
                             {TARGET_FIELD_LABEL[entry.targetField] || entry.targetField}
                           </td>
-                          <td className="px-4 py-2 text-[11px] text-[#E4E4E7]/75">
+                          <td className="px-4 py-2 text-[11px] text-[#64748B]">
                             {entry.detectedBy}
                           </td>
                         </tr>
@@ -587,18 +863,18 @@ export function UniversalCatalogXlsxModal({
               </section>
 
               {/* Normalized Products Preview */}
-              <section className="rounded-2xl border border-[#27272A] bg-[#121215] overflow-hidden">
-                <div className="border-b border-[#27272A] bg-[#18181B] px-4 py-3 flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-[#F4F4F5]">
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden">
+                <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-[#0F172A]">
                     Prévia dos Produtos Padronizados
                   </h3>
-                  <span className="text-[11px] text-[#E4E4E7]/75">
-                    Valores convertidos com precisão em centavos BRL
+                  <span className="text-[11px] text-[#64748B]">
+                    Valores em centavos BRL
                   </span>
                 </div>
                 <div className="max-h-64 overflow-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-[#18181B] border-b border-[#27272A] text-[#E4E4E7]/85">
+                    <thead className="sticky top-0 bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#475569]">
                       <tr>
                         <th className="px-4 py-2.5 font-semibold">SKU</th>
                         <th className="px-4 py-2.5 font-semibold">Nome</th>
@@ -608,17 +884,17 @@ export function UniversalCatalogXlsxModal({
                         <th className="px-4 py-2.5 font-semibold text-right">Estoque</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#27272A]/70">
+                    <tbody className="divide-y divide-[#E2E8F0]">
                       {result.products.map((prod, idx) => (
-                        <tr key={`${prod.sku}-${idx}`} className="hover:bg-[#18181B]/70">
-                          <td className="px-4 py-2 font-mono text-[11px] text-emerald-300">{prod.sku}</td>
-                          <td className="px-4 py-2 font-semibold text-[#FFFFFF]">{prod.name}</td>
-                          <td className="px-4 py-2 text-[#E4E4E7]">{prod.category}</td>
-                          <td className="px-4 py-2 font-mono font-bold text-[#FFFFFF]">{prod.price_brl}</td>
-                          <td className="px-4 py-2 text-[#E4E4E7]/85">
+                        <tr key={`${prod.sku}-${idx}`} className="hover:bg-slate-50">
+                          <td className="px-4 py-2 font-mono text-[11px] text-[#0B4DB8]">{prod.sku}</td>
+                          <td className="px-4 py-2 font-semibold text-[#0F172A]">{prod.name}</td>
+                          <td className="px-4 py-2 text-[#475569]">{prod.category}</td>
+                          <td className="px-4 py-2 font-mono font-bold text-[#0F172A]">{prod.price_brl}</td>
+                          <td className="px-4 py-2 text-[#64748B]">
                             {prod.variants.length ? prod.variants.join(', ') : '—'}
                           </td>
-                          <td className="px-4 py-2 text-right font-mono text-[#E4E4E7]">{prod.stock_qty}</td>
+                          <td className="px-4 py-2 text-right font-mono text-[#334155]">{prod.stock_qty}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -629,26 +905,26 @@ export function UniversalCatalogXlsxModal({
           )}
         </div>
 
-        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#27272A] bg-[#121215] px-5 py-3.5">
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5">
           <button
             type="button"
             disabled={!result?.xlsxBase64}
             onClick={() => result && downloadBase64Xlsx(result.xlsxBase64, result.filename)}
-            className="min-h-[44px] rounded-xl border border-[#27272A] bg-[#18181B] hover:border-zinc-500 disabled:opacity-40 px-4 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-2 cursor-pointer"
+            className="min-h-[44px] rounded-xl border border-[#CBD5E1] bg-white hover:border-[#0B4DB8] disabled:opacity-40 px-4 text-xs font-bold text-[#0F172A] inline-flex items-center gap-2 cursor-pointer"
           >
-            <Download className="w-4 h-4 text-emerald-400" />
+            <Download className="w-4 h-4 text-[#0B4DB8]" />
             Baixar Catálogo Padronizado (.XLSX)
           </button>
 
           <button
             type="button"
             data-testid="import-standardized-products-btn"
-            disabled={!result?.products.length || importing}
+            disabled={importableCount === 0 || importing}
             onClick={() => void handleImportToStore()}
-            className="min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 px-5 text-xs font-bold text-[#FFFFFF] inline-flex items-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] rounded-xl bg-[#0B4DB8] hover:bg-[#083B9A] disabled:opacity-40 px-5 text-xs font-bold text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            {importing ? 'Importando...' : 'Importar Produtos na Loja'}
+            {importing ? 'Importando...' : `Importar Produtos na Loja (${importableCount})`}
           </button>
         </footer>
       </div>

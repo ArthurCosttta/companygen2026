@@ -1,16 +1,17 @@
 import * as React from 'react';
-import { motion } from 'motion/react';
+import { m } from 'motion/react';
 import { AlertCircle, ArrowLeft, Check, CreditCard, Loader2, RefreshCw } from 'lucide-react';
 import { ActionButton } from '@/components/ui';
+import { AsymptoticProgressBar } from '@/components/ui/AsymptoticProgressBar';
 import { cn } from '@/lib/utils';
-import type { FormulaV9Document } from '@/schemas/formula-v9.schema';
 import {
   formatCurrencyBRL,
   type BusinessProfile,
   type CatalogProduct,
 } from '@/schemas/profile.schema';
-import { updateBusinessProfile, type ProfileSnapshot } from '@/services/profile-service';
+import { loadBusinessProfile, type ProfileSnapshot } from '@/services/profile-service';
 import { authenticatedFetch } from '@/services/supabase-client';
+import type { IgnitionSubmissionPayload } from './OnboardingIgnitionView';
 
 export type StoreMoldeJobStage =
   | 'reading_catalog'
@@ -21,23 +22,12 @@ export type StoreMoldeJobStage =
   | 'completed'
   | 'error';
 
-export interface GenerateFullImageJobResult {
-  slotId?: string;
-  role?: string;
-  assetUrl?: string;
-  status?: string;
-}
-
 export interface GenerateFullStorefrontResponse {
   ok?: boolean;
   status?: number;
   error?: string;
-  formulasIr?: FormulaV9Document;
-  imageJobs?: GenerateFullImageJobResult[];
-  writtenFiles?: string[];
   creditsCharged?: number;
   balanceAfter?: number;
-  modelUsed?: string;
   generatedBy?: string;
 }
 
@@ -46,7 +36,7 @@ export interface OnboardingSynthesisStageProps {
   clientJobId: string;
   initialProfile: BusinessProfile;
   seedProducts: CatalogProduct[];
-  nicheSearchQuery?: string;
+  synthesisOptions: IgnitionSubmissionPayload;
   onCompleted: (snap: ProfileSnapshot, result: GenerateFullStorefrontResponse) => void;
   onBackToIgnition: () => void;
   onOpenCheckout: () => void;
@@ -54,42 +44,22 @@ export interface OnboardingSynthesisStageProps {
 
 const ORDERED_STAGES: Array<{ stage: Exclude<StoreMoldeJobStage, 'error'>; label: string }> = [
   { stage: 'reading_catalog', label: 'Lendo catálogo e dados da loja' },
-  { stage: 'designing_experience', label: 'Desenhando identidade visual e experiência' },
-  { stage: 'generating_images', label: 'Criando fotos e ativos da vitrine' },
-  { stage: 'hydrating_blueprint', label: 'Montando seções atômicas de alta conversão' },
+  { stage: 'designing_experience', label: 'Enviando contexto confirmado à inteligência' },
+  { stage: 'generating_images', label: 'Gerando vitrine, telas e Pack WhatsApp' },
+  { stage: 'hydrating_blueprint', label: 'Validando o pacote completo' },
   { stage: 'publishing', label: 'Publicando página e vinculando canais' },
   { stage: 'completed', label: 'Página no ar' },
 ];
 
 const STAGE_BASE_PROGRESS: Record<StoreMoldeJobStage, number> = {
-  reading_catalog: 12,
-  designing_experience: 34,
-  generating_images: 58,
-  hydrating_blueprint: 80,
+  reading_catalog: 14,
+  designing_experience: 42,
+  generating_images: 68,
+  hydrating_blueprint: 82,
   publishing: 92,
   completed: 100,
   error: 0,
 };
-
-interface StoredSynthesisOptions {
-  layoutArchetype?: string;
-  addons?: Record<string, boolean>;
-  briefAnswers?: Record<string, unknown>;
-  questionsJson?: unknown;
-  estimatedCredits?: number;
-  extraPages?: Array<{ slug: string; title: string; campaignTheme?: string; creditsCost?: number }>;
-}
-
-function readStoredSynthesisOptions(jobId: string): StoredSynthesisOptions | null {
-  try {
-    const raw = window.sessionStorage.getItem(`cg_ignition_opts_${jobId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredSynthesisOptions;
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch {
-    return null;
-  }
-}
 
 function stageIndexOf(stage: StoreMoldeJobStage): number {
   const idx = ORDERED_STAGES.findIndex((s) => s.stage === stage);
@@ -101,288 +71,181 @@ export function OnboardingSynthesisStage({
   clientJobId,
   initialProfile,
   seedProducts,
-  nicheSearchQuery,
+  synthesisOptions,
   onCompleted,
   onBackToIgnition,
   onOpenCheckout,
 }: OnboardingSynthesisStageProps) {
   const [activeJobId, setActiveJobId] = React.useState(clientJobId);
+  const [serverStatus, setServerStatus] = React.useState('not_received');
+  const [usageSummary, setUsageSummary] = React.useState<{ promptTokens: number; completionTokens: number;
+    cacheHitTokens: number; cacheMissTokens: number; estimatedCostUsd: number | null } | null>(null);
+  const [completedArtifacts, setCompletedArtifacts] = React.useState<string[]>([]);
   const [currentStage, setCurrentStage] = React.useState<StoreMoldeJobStage>('reading_catalog');
-  const [progressPct, setProgressPct] = React.useState<number>(8);
+  const [serverFloorPct, setServerFloorPct] = React.useState<number>(8);
   const [microSteps, setMicroSteps] = React.useState<Array<{ stage?: string; text: string; at?: string }>>([]);
   const [errorState, setErrorState] = React.useState<{
     kind: 'credits' | 'error';
     status?: number;
     message: string;
   } | null>(null);
-  const [displayProducts, setDisplayProducts] = React.useState<CatalogProduct[]>(() =>
-    seedProducts.slice(0, 6),
-  );
+  const [replayOnly, setReplayOnly] = React.useState(false);
+  const [retryNonce, setRetryNonce] = React.useState(0);
+  const displayProducts = seedProducts.slice(0, 6);
 
   const startedJobRef = React.useRef<string>('');
   const completedRef = React.useRef<boolean>(false);
+  const requestAbortRef = React.useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    if (!activeJobId || errorState || currentStage === 'completed') return;
+    let stopped = false;
+    let inFlight = false;
+    let reachedServer = false;
+    const startedAt = Date.now();
+    const check = async () => {
+      if (stopped || inFlight) return;
+      inFlight = true;
+      try {
+        const response = await authenticatedFetch(`/api/pipeline/build-status?clientJobId=${encodeURIComponent(activeJobId)}`, undefined, ownerId);
+        const data = await response.json() as { status?: string; responseChars?: number; elapsedMs?: number;
+          charsPerSecond?: number; code?: string; message?: string; usageSummary?: typeof usageSummary;
+          finishReason?: string | null; completedArtifacts?: string[] };
+        if (stopped) return;
+        if (data.status) setServerStatus(data.status);
+        if (data.usageSummary) setUsageSummary(data.usageSummary);
+        if (Array.isArray(data.completedArtifacts) && data.completedArtifacts.length > 0) {
+          setCompletedArtifacts(data.completedArtifacts);
+        }
+        if (data.status === 'failed') {
+          setCurrentStage('error');
+          setErrorState({ kind: 'error', message: data.message || `A geração falhou (${data.code || 'erro desconhecido'}). Seus dados foram preservados.` });
+          return;
+        }
+        if (data.status === 'provider_request_started') setCurrentStage('designing_experience');
+        if (data.status === 'provider_streaming') setCurrentStage('generating_images');
+        if (data.status === 'validated_draft') setCurrentStage('hydrating_blueprint');
+        if (data.status && data.status !== 'not_received') reachedServer = true;
+        if (data.status === 'not_received' && Date.now() - startedAt > 20_000) {
+          requestAbortRef.current?.abort();
+          setCurrentStage('error');
+          setErrorState({ kind: 'error', message: 'A requisição não chegou à geração no servidor em 20 segundos. Verifique a sessão e tente novamente.' });
+          return;
+        }
+        const statusText: Record<string, string> = {
+          received: 'Requisição recebida pelo servidor', checking_credits: 'Verificando créditos',
+          validating_input: 'Conferindo catálogo e respostas antes da geração',
+          provider_request_started: 'Aguardando a primeira resposta da inteligência',
+          provider_streaming: `Gerando o pacote (${data.responseChars || 0} caracteres em ${Math.round((data.elapsedMs || 0) / 60_000)} min; ${data.charsPerSecond || 0} caracteres/s)`,
+          validated_draft: 'Pacote validado; preparando publicação',
+        };
+        if (data.status && statusText[data.status]) setMicroSteps([{ text: statusText[data.status], at: new Date().toISOString() }]);
+      } catch { /* A requisição principal mostrará o erro; a sondagem pode falhar transitoriamente. */ }
+      finally { inFlight = false; }
+    };
+    const timer = window.setInterval(() => { void check(); }, 5_000);
+    const watchdog = window.setTimeout(() => {
+      if (stopped || reachedServer) return;
+      requestAbortRef.current?.abort();
+      setCurrentStage('error');
+      setErrorState({ kind: 'error', message: 'A geração não foi recebida pelo servidor. Confira sua sessão e tente novamente; nenhum crédito foi cobrado.' });
+    }, 25_000);
+    return () => { stopped = true; window.clearInterval(timer); window.clearTimeout(watchdog); };
+  }, [activeJobId, errorState, ownerId]);
 
   React.useEffect(() => {
     setActiveJobId(clientJobId);
     completedRef.current = false;
     setErrorState(null);
     setCurrentStage('reading_catalog');
-    setProgressPct(8);
+    setServerStatus('not_received');
+    setUsageSummary(null);
+    setServerFloorPct(8);
   }, [clientJobId]);
 
-  React.useEffect(() => {
-    if (errorState) return;
-    if (currentStage === 'completed') {
-      setProgressPct(100);
-      return;
-    }
-    const base = STAGE_BASE_PROGRESS[currentStage] ?? 12;
-    setProgressPct((prev) => Math.max(prev, base));
-    const ceiling = Math.min(96, base + 14);
-    const timer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setProgressPct((prev) => (prev < ceiling ? prev + 1 : prev));
-    }, 350);
-    return () => window.clearInterval(timer);
-  }, [currentStage, errorState]);
+  const synthesisProgressActive = !errorState && currentStage !== 'completed';
+  const synthesisBasePct = Math.max(serverFloorPct, STAGE_BASE_PROGRESS[currentStage] ?? 14);
+  const synthesisCeilingPct = currentStage === 'publishing' ? 96
+    : serverStatus === 'validated_draft' ? 90
+      : serverStatus === 'provider_streaming' ? 82
+        : serverStatus === 'provider_request_started' ? 56
+          : serverStatus === 'checking_credits' || serverStatus === 'validating_input' ? 38 : 22;
 
   React.useEffect(() => {
     if (!activeJobId || startedJobRef.current === activeJobId || completedRef.current) return;
     startedJobRef.current = activeJobId;
 
     let cancelled = false;
-    const synthesisOpts = readStoredSynthesisOptions(activeJobId);
-
-    const pollJob = async () => {
-      try {
-        const res = await authenticatedFetch(
-          `/api/store-molde/job/${encodeURIComponent(activeJobId)}`,
-          { method: 'GET' },
-          ownerId,
-        );
-        if (!res.ok || cancelled) return;
-        const raw = (await res.json().catch(() => null)) as
-          | {
-              job?: {
-                stage?: StoreMoldeJobStage;
-                progressPct?: number;
-                microSteps?: Array<{ stage?: string; text: string; at?: string }>;
-              };
-              stage?: StoreMoldeJobStage;
-              progressPct?: number;
-              microSteps?: Array<{ stage?: string; text: string; at?: string }>;
-            }
-          | null;
-        const jobData = raw && typeof raw === 'object' && raw.job ? raw.job : raw;
-        if (jobData?.stage && !cancelled) {
-          setCurrentStage((prev) => {
-            if (jobData.stage === 'error') return 'error';
-            return stageIndexOf(jobData.stage!) >= stageIndexOf(prev) ? jobData.stage! : prev;
-          });
-        }
-        if (typeof jobData?.progressPct === 'number' && !cancelled) {
-          const clamped = Math.max(0, Math.min(100, Math.round(jobData.progressPct)));
-          setProgressPct((prev) => Math.max(prev, clamped));
-        }
-        if (Array.isArray(jobData?.microSteps) && !cancelled) {
-          setMicroSteps(jobData.microSteps);
-        }
-      } catch {
-        // Polling silencioso; resultado final é garantido pela requisição principal
-      }
-    };
-
-    const pollTimer = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      void pollJob();
-    }, 900);
+    const synthesisOpts = synthesisOptions;
 
     const run = async () => {
-      // Sem busca automática de imagens na web ao criar a loja — preserva fotos reais do lojista
-      const fetchedByProductId = new Map<string, string>();
-      const fetchedPhotos: string[] = [];
-
       try {
-        const res = await authenticatedFetch(
-          '/api/store-molde/generate-full',
-          {
+        if (!synthesisOpts.pipelineBrief) {
+          throw new Error('Ficha do negócio incompleta. Volte e revise as cinco respostas antes de gerar.');
+        }
+          setCurrentStage('reading_catalog');
+          setMicroSteps([{ text: 'Montando sua vitrine e seu atendimento no WhatsApp...', at: new Date().toISOString() }]);
+          const requestAbort = new AbortController();
+          requestAbortRef.current = requestAbort;
+          const pipelineRes = await authenticatedFetch('/api/pipeline/build-package', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              profile: initialProfile,
-              useGlm: true,
-              generateImages: Boolean(synthesisOpts?.addons?.aiPhotoPack),
-              includeArtPack: Boolean(synthesisOpts?.addons?.aiPhotoPack),
-              maxImages: synthesisOpts?.addons?.aiPhotoPack ? 5 : 0,
-              clientJobId: activeJobId,
-              ...(synthesisOpts?.layoutArchetype
-                ? { layoutArchetype: synthesisOpts.layoutArchetype }
-                : {}),
-              ...(synthesisOpts?.addons ? { addons: synthesisOpts.addons } : {}),
-              ...(synthesisOpts?.briefAnswers &&
-              Object.keys(synthesisOpts.briefAnswers).length > 0
-                ? { briefAnswers: synthesisOpts.briefAnswers }
-                : {}),
-              ...(synthesisOpts?.questionsJson
-                ? { questionsJson: synthesisOpts.questionsJson }
-                : {}),
-            }),
-          },
-          ownerId,
-        );
-
-        const data = (await res.json().catch(() => null)) as GenerateFullStorefrontResponse | null;
-        if (cancelled) return;
-
-        window.clearInterval(pollTimer);
-
-        if (res.status === 402 || data?.status === 402) {
-          setCurrentStage('error');
-          setErrorState({
-            kind: 'credits',
-            status: 402,
-            message:
-              data?.error ||
-              'Créditos insuficientes para gerar sua vitrine completa com IA.',
-          });
-          return;
-        }
-
-        const sections = data?.formulasIr?.sections;
-        if (!res.ok || !data?.ok || !data?.formulasIr || !Array.isArray(sections) || sections.length < 4) {
-          setCurrentStage('error');
-          setErrorState({
-            kind: 'error',
-            status: res.status,
-            message:
-              data?.error ||
-              'Não foi possível concluir a geração completa da sua página. Seus dados continuam salvos.',
-          });
-          return;
-        }
-
-        const heroJob = (data.imageJobs || []).find((j) => j.role === 'hero' && j.assetUrl);
-        const editorialJob = (data.imageJobs || []).find(
-          (j) => j.role === 'lifestyle_banner' && j.assetUrl,
-        );
-        const logoJob = (data.imageJobs || []).find((j) => j.role === 'brand_logo' && j.assetUrl);
-
-        // Pool combinado de imagens reais: fotos encontradas + artes geradas por categoria/secao
-        const generatedSlotAssets = (data.imageJobs || [])
-          .filter((j) => j.assetUrl && j.role !== 'brand_logo')
-          .map((j) => String(j.assetUrl));
-        const mediaPool = Array.from(new Set([...fetchedPhotos, ...generatedSlotAssets])).filter(Boolean);
-
-        const resolveFallbackProductPhoto = (prod: CatalogProduct, idx: number): string => {
-          if (prod.imageUrl) return prod.imageUrl;
-          const directFetched = fetchedByProductId.get(prod.id);
-          if (directFetched) return directFetched;
-          const catLower = String(prod.category || '').toLowerCase();
-          const catJob = (data.imageJobs || []).find((j) => {
-            const targetSec = String(
-              (j as { targetSectionId?: string }).targetSectionId || '',
-            ).toLowerCase();
-            return Boolean(j.assetUrl && catLower && targetSec.includes(catLower));
-          });
-          if (catJob?.assetUrl) return String(catJob.assetUrl);
-          if (mediaPool.length > 0) return mediaPool[idx % mediaPool.length];
-          return '';
-        };
-
-        const enrichedCatalogProducts = seedProducts.map((item, idx) => ({
-          ...item,
-          imageUrl: resolveFallbackProductPhoto(item, idx),
-          approvedAsset: true,
-          active: true,
-        }));
-
-        let finalFormulasIr = data.formulasIr;
-        const requestedExtraPages = Array.isArray(synthesisOpts?.extraPages)
-          ? synthesisOpts.extraPages.filter((p) => p && p.slug && p.title)
-          : [];
-        if (requestedExtraPages.length > 0) {
-          setMicroSteps((prev) => [
-            ...prev,
-            { text: `Gerando ${requestedExtraPages.length} tela(s) extra(s) em paralelo...`, at: new Date().toISOString() },
-          ]);
-          const packRes = await authenticatedFetch(
-            '/api/store-molde/ensure-pack',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                pages: requestedExtraPages,
-                useGlm: true,
-                briefAnswers: synthesisOpts?.briefAnswers || {},
-              }),
-            },
-            ownerId,
-          ).catch(() => null);
-          const packData = packRes && packRes.ok
-            ? ((await packRes.json().catch(() => null)) as { formulasIr?: FormulaV9Document } | null)
-            : null;
-          if (packData?.formulasIr && Array.isArray(packData.formulasIr.pages)) {
-            finalFormulasIr = packData.formulasIr;
+            signal: requestAbort.signal,
+            body: JSON.stringify({ input: synthesisOpts.pipelineInput, questionsJson: synthesisOpts.questionsJson, storeBrief: synthesisOpts.pipelineBrief, extraIds: synthesisOpts.pipelineExtraIds || [], rendererMode: 'editorial_html_v18', clientJobId: activeJobId, replayOnly }),
+          }, ownerId);
+          const pipelineData = await pipelineRes.json().catch(() => null) as {
+            ok?: boolean; error?: string; vitrineHtml?: string; extraPages?: Record<string, string>; whatsappPack?: unknown; creditsCharged?: number; balanceAfter?: number;
+            rendererMode?: string; promptId?: string; promptHashes?: { storefront?: string | null; whatsapp?: string | null };
+            trace?: { usageSummary?: typeof usageSummary; finishReason?: string };
+          } | null;
+          if (pipelineData?.trace?.usageSummary) setUsageSummary(pipelineData.trace.usageSummary);
+          if (!pipelineRes.ok || !pipelineData?.ok || !pipelineData.vitrineHtml || !pipelineData.whatsappPack) {
+            throw new Error(pipelineData?.error || 'Não foi possível gerar o pacote completo. Tente novamente.');
           }
-        }
-
-        setDisplayProducts(enrichedCatalogProducts.slice(0, 6));
-
-        const publishedSnap = await updateBusinessProfile(
-          (draft) => {
-            draft.onboarding = {
-              ...draft.onboarding,
-              fichaCompleted: true,
-              storeGenerated: true,
-            };
-            draft.publishedStore = {
-              ...draft.publishedStore,
-              published: true,
-              publishedAt: new Date().toISOString(),
-            };
-            draft.storeLayout = {
-              ...draft.storeLayout,
-              formulasIr: finalFormulasIr,
-              updatedAt: new Date().toISOString(),
-            };
-            draft.brand = {
-              ...draft.brand,
-              ...(heroJob?.assetUrl ? { heroImageUrl: heroJob.assetUrl } : {}),
-              ...(editorialJob?.assetUrl ? { heroBackgroundUrl: editorialJob.assetUrl } : {}),
-              ...(logoJob?.assetUrl && !draft.brand?.logoUrl ? { logoUrl: logoJob.assetUrl } : {}),
-            };
-            if (Array.isArray(draft.catalog?.products) && draft.catalog.products.length > 0) {
-              draft.catalog.products = draft.catalog.products.map((prod, idx) => ({
-                ...prod,
-                imageUrl: resolveFallbackProductPhoto(prod, idx),
-                approvedAsset: true,
-                active: prod.active !== false,
-              }));
-            }
-          },
-          { publish: true },
-          ownerId,
-        );
-
-        if (cancelled) return;
-        completedRef.current = true;
-        setProgressPct(100);
-        setCurrentStage('completed');
-        try {
-          window.sessionStorage.removeItem(`cg_ignition_opts_${activeJobId}`);
-        } catch {}
-
-        window.setTimeout(() => {
-          if (!cancelled) {
-            onCompleted(publishedSnap, data);
+          if (pipelineData.rendererMode !== 'editorial_html_v18' || pipelineData.promptId !== 'estacao2_editorial_html_v18' || !pipelineData.promptHashes?.storefront || !pipelineData.promptHashes?.whatsapp) {
+            throw new Error('Não foi possível concluir a publicação agora. Tente novamente.');
           }
-        }, 300);
+          const requiredExtraFiles: Record<string, string> = {
+            campanha_natal_presente: 'campanha-natal.html',
+            combo_vip_upsell: 'combo-vip-upsell.html',
+            oferta_entrada_downsell: 'oferta-entrada-downsell.html',
+          };
+          if ((synthesisOpts.pipelineExtraIds || []).some((id) => !requiredExtraFiles[id] || !pipelineData.extraPages?.[requiredExtraFiles[id]])) {
+            throw new Error('Uma das telas extras selecionadas não foi entregue. A loja não foi publicada.');
+          }
+          if (cancelled) return;
+          setCurrentStage('publishing');
+          const latestProfile = await loadBusinessProfile(ownerId);
+          let publishRes = await authenticatedFetch('/api/workspace/cg1/publish', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ expectedRevision: latestProfile.revision, clientJobId: activeJobId }),
+          }, ownerId);
+          if (publishRes.status === 409) {
+            const refreshedProfile = await loadBusinessProfile(ownerId);
+            publishRes = await authenticatedFetch('/api/workspace/cg1/publish', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ expectedRevision: refreshedProfile.revision, clientJobId: activeJobId }),
+            }, ownerId);
+          }
+          const publication = await publishRes.json().catch(() => null) as { ok?: boolean; error?: string; creditsCharged?: number; balanceAfter?: number } | null;
+          if (!publishRes.ok || !publication?.ok) throw new Error(publication?.error || 'A publicação falhou; o pacote continua em rascunho.');
+          const publishedSnap = await loadBusinessProfile(ownerId);
+          if (cancelled) return;
+          window.dispatchEvent(new CustomEvent('companygen:cg1-state-refresh', { detail: { ownerId, stateDoc: {
+            schemaVersion: 'cg/1.0', storeId: initialProfile.business?.name || 'store',
+            htmlPublic: pipelineData.vitrineHtml, htmlEditor: pipelineData.vitrineHtml,
+            extraPages: pipelineData.extraPages,
+          } } }));
+          completedRef.current = true;
+          setServerFloorPct(100);
+          setCurrentStage('completed');
+          window.setTimeout(() => { if (!cancelled) onCompleted(publishedSnap, { ok: true, generatedBy: 'pipeline', creditsCharged: publication.creditsCharged, balanceAfter: publication.balanceAfter }); }, 300);
+          return;
       } catch (err) {
-        window.clearInterval(pollTimer);
         if (cancelled) return;
         setCurrentStage('error');
         setErrorState({
-          kind: 'error',
+          kind: (err as { status?: number })?.status === 402 ? 'credits' : 'error',
           message:
             err instanceof Error
               ? err.message
@@ -395,23 +258,19 @@ export function OnboardingSynthesisStage({
 
     return () => {
       cancelled = true;
-      window.clearInterval(pollTimer);
     };
-  }, [activeJobId, initialProfile, nicheSearchQuery, onCompleted, ownerId, seedProducts]);
+  }, [activeJobId, initialProfile, onCompleted, ownerId, seedProducts, synthesisOptions, replayOnly, retryNonce]);
 
   const handleRetry = () => {
-    const nextJob = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    try {
-      const prevOpts = window.sessionStorage.getItem(`cg_ignition_opts_${activeJobId}`);
-      if (prevOpts) {
-        window.sessionStorage.setItem(`cg_ignition_opts_${nextJob}`, prevOpts);
-      }
-    } catch {}
+    startedJobRef.current = '';
     completedRef.current = false;
     setErrorState(null);
     setCurrentStage('reading_catalog');
-    setProgressPct(8);
-    setActiveJobId(nextJob);
+    setServerFloorPct(8);
+    setServerStatus('not_received');
+    setUsageSummary(null);
+    setReplayOnly(true);
+    setRetryNonce((value) => value + 1);
   };
 
   const activeIdx = stageIndexOf(currentStage);
@@ -426,7 +285,7 @@ export function OnboardingSynthesisStage({
       }}
     >
       <div className="w-full max-w-[680px]">
-        <motion.div
+        <m.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25 }}
@@ -450,37 +309,21 @@ export function OnboardingSynthesisStage({
             )}
           </div>
 
-          {/* Barra de Progresso Numérica (0% -> 100%) */}
-          <div className="mb-5 space-y-1.5">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span className="text-[#475569]">Progresso da construção</span>
-              <span
-                data-testid="synthesis-progress-pct"
-                className="font-mono tabular-nums text-[#09090B]"
-              >
-                {progressPct}%
-              </span>
-            </div>
-            <div
-              role="progressbar"
-              aria-valuenow={progressPct}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              data-testid="synthesis-progress-bar"
-              className="h-2.5 w-full overflow-hidden rounded-full bg-[#E2E8F0]"
-            >
-              <div
-                className={cn(
-                  'h-full rounded-full transition-all duration-300',
-                  errorState
-                    ? 'bg-[#EF4444]'
-                    : currentStage === 'completed'
-                      ? 'bg-[#10B981]'
-                      : 'bg-[#2563EB]',
-                )}
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+          {/* Barra de Progresso Numérica isolada (move suavemente até 80%+ durante geração e 100% ao finalizar) */}
+          <div className="mb-5">
+            <AsymptoticProgressBar
+              compact
+              active={synthesisProgressActive}
+              initialPct={10}
+              floorPct={synthesisBasePct}
+              capPct={synthesisCeilingPct}
+              externalPct={currentStage === 'completed' ? 100 : undefined}
+              label="Progresso da construção"
+              tone={errorState ? 'red' : currentStage === 'completed' ? 'emerald' : 'blue'}
+              barTestId="synthesis-progress-bar"
+              pctTestId="synthesis-progress-pct"
+              className="border-0 bg-transparent p-0 dark:bg-transparent"
+            />
           </div>
 
           {/* 6 Estágios Reais do Servidor (STORE_MOLDE_JOBS) */}
@@ -525,6 +368,23 @@ export function OnboardingSynthesisStage({
             })}
           </div>
 
+          {completedArtifacts.length > 0 ? (
+            <div
+              data-testid="synthesis-completed-artifacts"
+              className="mt-4 flex flex-wrap gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3"
+            >
+              {completedArtifacts.map((label) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#BBF7D0] bg-[#DCFCE7] px-2.5 py-1 text-xs font-semibold text-[#166534]"
+                >
+                  <Check className="size-3" aria-hidden="true" />
+                  {label}
+                </span>
+              ))}
+            </div>
+          ) : null}
+
           {/* Banner de Erro Transparente (HTTP 402 ou Erro de API: Nunca Mock Falso) */}
           {errorState ? (
             <div
@@ -536,6 +396,11 @@ export function OnboardingSynthesisStage({
               <p className="mt-1 text-[12px] text-red-700">
                 Nenhuma página fictícia foi publicada. Você pode tentar novamente ou ajustar seus dados.
               </p>
+              {usageSummary ? (
+                <p className="mt-2 text-[12px] text-red-800" data-testid="synthesis-usage">
+                  0 créditos CompanyGen cobrados nessa tentativa.
+                </p>
+              ) : null}
               <div className="mt-4 flex flex-wrap items-center gap-2.5">
                 {errorState.kind === 'credits' ? (
                   <ActionButton
@@ -599,7 +464,7 @@ export function OnboardingSynthesisStage({
               </p>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                 {displayProducts.map((prod, idx) => (
-                  <motion.div
+                  <m.div
                     key={prod.id}
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
@@ -615,12 +480,12 @@ export function OnboardingSynthesisStage({
                     <p className="mt-2 font-mono text-[12px] font-bold tabular-nums text-[#09090B]">
                       {formatCurrencyBRL(prod.priceCents)}
                     </p>
-                  </motion.div>
+                  </m.div>
                 ))}
               </div>
             </div>
           ) : null}
-        </motion.div>
+        </m.div>
       </div>
     </div>
   );

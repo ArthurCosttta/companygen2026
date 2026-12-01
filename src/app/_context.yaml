@@ -1,0 +1,19 @@
+container: src/app
+domain: core
+purpose: "Roteador SPA por viewId/maturidade (sem URLs multi-pagina), bootstrap autenticado, fila PWA/drafts e storefront publica (?slug=)."
+owns_state:
+  - ls:companygen_active_session_v1
+  - ls:companygen_user_directory_v1
+  - ls:companygen_runtime_snapshot_v1
+entrypoints:
+  App.tsx: "Root component com ViewId (onboarding, whatsapp, orders, storefront, settings, checkout, admin) e GlobalAiAssistantWidget"
+  PublicStorefrontRoute.tsx: "Rota publica (?view=store / ?loja=slug / adminPreview=1) extraida de App.tsx"
+how_it_works:
+  - "Lê sessao local + useClientMaturity para escolher viewId inicial e menus visiveis (ESTADO_0..ESTADO_4)"
+  - "Persiste/hidrata snapshot do workspace no backend e sincroniza loja publica via ?slug= ou #/loja/:slug"
+invariants:
+  - "Preservar data-testid raiz e rotas publicas sem quebrar guest storefront"
+  - "CreditPlan deve ser importado de @/schemas/checkout.schema (nunca gerar ciclo)"
+verify:
+  - "npm run typecheck"
+  - "npm run build"

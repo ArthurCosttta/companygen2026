@@ -401,8 +401,6 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
   const [serverCriticTips, setServerCriticTips] = useState<CriticTipItem[] | null>(null);
 
   const [mediaPopoverBlockId, setMediaPopoverBlockId] = useState<string | null>(null);
-  const [mediaPromptInput, setMediaPromptInput] = useState('');
-  const [generatingMedia, setGeneratingMedia] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [http402Error, setHttp402Error] = useState<{ required: number; balance: number } | null>(null);
   const [exportingZip, setExportingZip] = useState(false);
@@ -627,7 +625,7 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
     setHttp402Error(null);
     try {
       const res = await authenticatedFetch(
-        '/api/store-molde/create-page',
+        '/api/pipeline/add-page',
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -648,9 +646,7 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
       if (!res.ok || !data?.ok) {
         throw new Error(data?.error || 'Falha ao criar página extra.');
       }
-      if (data.formulasIr) {
-        commitDraftIr(data.formulasIr, { pushHistory: true, autoSave: false });
-      }
+      window.dispatchEvent(new CustomEvent('companygen:cg1-state-refresh'));
       if (data.page?.filename) setActivePageFilename(data.page.filename);
       if (typeof data.balanceAfter === 'number') updateBalance(data.balanceAfter);
       setNewPageModalOpen(false);
@@ -658,7 +654,7 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
       setNewPagePrompt('');
       showToast({
         type: 'success',
-        message: `Página "${data.page?.title || title}" criada (-15 cr)!`,
+        message: `Página "${data.page?.title || title}" criada e conectada ao WhatsApp.`,
         durationMs: 3000,
       });
       await syncProfileFromServer();
@@ -831,61 +827,6 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
     }
   };
 
-  // AI Image Gen (-5 cr / -10 cr)
-  const handleGenerateSectionMediaPaid = async (kind: 'schnell' | 'hero_dev' | 'edit') => {
-    const targetBlockId = mediaPopoverBlockId || activeV9Section?.id || 'sec_hero';
-    setGeneratingMedia(true);
-    setHttp402Error(null);
-    try {
-      const prompt =
-        mediaPromptInput.trim() ||
-        `Clean commercial photography for ${profile.business?.name || 'store'}, natural daylight, crisp framing, no text`;
-      const res = await authenticatedFetch(
-        '/api/store-molde/generate-image',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind,
-            prompt,
-            slotId: `ia_${targetBlockId}_${Date.now().toString(36)}`,
-            pageFilename: activePageFilename,
-            blockId: targetBlockId,
-          }),
-        },
-        ownerId,
-      );
-      const data = await res.json().catch(() => null);
-      if (res.status === 402) {
-        const reqCost = kind === 'schnell' ? 5 : 10;
-        setHttp402Error({ required: data?.required || reqCost, balance: data?.balance ?? effectiveBalance });
-        window.dispatchEvent(new CustomEvent('companygen:insufficient-credits', { detail: data || { required: reqCost, balance: effectiveBalance } }));
-        return;
-      }
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || 'Falha ao gerar imagem.');
-      }
-      if (data.formulasIr) {
-        commitDraftIr(data.formulasIr, { pushHistory: true, autoSave: false });
-      }
-      if (typeof data.balanceAfter === 'number') updateBalance(data.balanceAfter);
-      setMediaPopoverBlockId(null);
-      await syncProfileFromServer();
-      showToast({
-        type: 'success',
-        message: `Imagem atualizada na seção (-${data.debited} cr)!`,
-        durationMs: 2800,
-      });
-    } catch (err) {
-      showToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Erro ao gerar imagem.',
-      });
-    } finally {
-      setGeneratingMedia(false);
-    }
-  };
-
   // Layer reorder / delete (0 cr)
   const moveIrBlock = (blockId: string, delta: -1 | 1) => {
     const sections = [...activePageSections];
@@ -954,7 +895,7 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
     setExportingZip(true);
     try {
       await flushPendingSaveIr();
-      const { blob, filename, fileCount } = await buildFaithfulStorefrontZip({
+      const { blob, filename, fileCount, draft } = await buildFaithfulStorefrontZip({
         profile: {
           ...profile,
           storeLayout: {
@@ -977,8 +918,10 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
         URL.revokeObjectURL(url);
       }, 5000);
       showToast({
-        type: 'success',
-        message: `Pacote da loja exportado (${fileCount} arquivos · 0 cr)!`,
+        type: draft ? 'amber' : 'success',
+        message: draft
+          ? `Rascunho exportado (${filename}). Publique ou atualize a vitrine antes de hospedar.`
+          : `Pacote da loja exportado (${fileCount} arquivos · 0 cr)!`,
         durationMs: 3200,
       });
     } catch (err) {
@@ -1745,43 +1688,7 @@ export const ArchetypeComposerView: React.FC<ArchetypeComposerViewProps> = ({
                         onOpenRecharge={handleOpenRechargePlans}
                       />
                     </div>
-                    <input
-                      type="text"
-                      data-testid="media-popover-prompt-input"
-                      value={mediaPromptInput}
-                      onChange={(e) => setMediaPromptInput(e.target.value)}
-                      placeholder="Descreva a cena ou fundo desejado..."
-                      className="min-h-[36px] w-full rounded-lg border border-[var(--cg-border)] bg-[var(--cg-surface-elevated)] px-3 text-xs text-[var(--cg-ink)]"
-                    />
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      <button
-                        type="button"
-                        data-testid="media-popover-generate-schnell-btn"
-                        disabled={generatingMedia}
-                        onClick={() => void handleGenerateSectionMediaPaid('schnell')}
-                        className="rounded-lg bg-[#0B4DB8] px-2.5 py-2 text-[11px] font-extrabold text-white hover:bg-[#083B9A]"
-                      >
-                        {generatingMedia ? 'Gerando...' : 'Foto Rápida (-5 cr)'}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="media-popover-generate-hero-btn"
-                        disabled={generatingMedia}
-                        onClick={() => void handleGenerateSectionMediaPaid('hero_dev')}
-                        className="rounded-lg bg-[#083B9A] px-2.5 py-2 text-[11px] font-extrabold text-white hover:bg-[#062E78]"
-                      >
-                        {generatingMedia ? 'Gerando...' : 'Capa HD (-10 cr)'}
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="media-popover-edit-qwen-btn"
-                        disabled={generatingMedia}
-                        onClick={() => void handleGenerateSectionMediaPaid('edit')}
-                        className="rounded-lg border border-[#0B4DB8] bg-[var(--cg-surface-elevated)] px-2.5 py-2 text-[11px] font-extrabold text-[#0B4DB8] dark:text-blue-300"
-                      >
-                        {generatingMedia ? 'Editando...' : 'Editar Foto (-10 cr)'}
-                      </button>
-                    </div>
+                    <p className="text-xs text-amber-700">Geração de imagem por IA indisponível. Envie uma foto para esta seção.</p>
                   </div>
                 </div>
               ) : null}

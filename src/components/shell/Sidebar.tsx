@@ -8,7 +8,6 @@ import {
   PanelLeftOpen,
   Settings,
   ShieldCheck,
-  ShoppingBag,
   Store,
   type LucideIcon,
 } from 'lucide-react';
@@ -20,7 +19,7 @@ import {
   useDocumentDarkMode,
 } from '@/utils/themeLogos';
 
-export type SidebarTab = 'store' | 'whatsapp' | 'dashboard' | 'settings' | 'admin';
+export type SidebarTab = 'store' | 'whatsapp' | 'settings' | 'admin';
 
 export interface SidebarNavItem {
   id: SidebarTab;
@@ -32,7 +31,6 @@ export interface SidebarNavItem {
 export const SIDEBAR_TABS: readonly SidebarNavItem[] = [
   { id: 'store', label: 'Minha Loja', icon: Store, testId: 'nav-tab-store' },
   { id: 'whatsapp', label: 'WhatsApp', icon: MessageSquare, testId: 'nav-tab-whatsapp' },
-  { id: 'dashboard', label: 'Pedidos', icon: ShoppingBag, testId: 'nav-tab-dashboard' },
   { id: 'settings', label: 'Ajustes', icon: Settings, testId: 'nav-tab-settings' },
 ] as const;
 
@@ -46,7 +44,6 @@ export const ADMIN_SIDEBAR_TAB: SidebarNavItem = {
 export const SIDEBAR_TITLES: Record<SidebarTab, string> = {
   store: 'Minha Loja',
   whatsapp: 'WhatsApp',
-  dashboard: 'Pedidos',
   settings: 'Ajustes',
   admin: 'Admin',
 };
@@ -65,7 +62,6 @@ export interface SidebarProps {
   activeTab: SidebarTab;
   onSelectTab: (tab: SidebarTab) => void;
   connectionPhaseInfo?: ConnectionPhaseInfo;
-  pendingOrdersCount?: number;
   waitingHumanCount?: number;
   isAdmin?: boolean;
   collapsed?: boolean;
@@ -91,7 +87,6 @@ export function Sidebar({
   activeTab,
   onSelectTab,
   connectionPhaseInfo,
-  pendingOrdersCount = 0,
   waitingHumanCount = 0,
   isAdmin = false,
   collapsed: controlledCollapsed,
@@ -138,22 +133,6 @@ export function Sidebar({
   const visibleTabs = isAdmin ? [...SIDEBAR_TABS, ADMIN_SIDEBAR_TAB] : SIDEBAR_TABS;
 
   const renderTabBadge = (tabId: SidebarTab, compact = false) => {
-    if (tabId === 'dashboard' && pendingOrdersCount > 0) {
-      return (
-        <span
-          className={cn(
-            'inline-flex items-center justify-center rounded-full bg-[#2563EB] font-bold text-white',
-            compact
-              ? 'absolute top-1 right-2.5 min-w-[18px] h-[18px] px-1 text-[10px]'
-              : 'ml-auto min-w-[22px] h-[22px] px-1.5 text-[11px]',
-          )}
-          aria-label={`${pendingOrdersCount} pedidos aguardando`}
-        >
-          {pendingOrdersCount > 99 ? '99+' : pendingOrdersCount}
-        </span>
-      );
-    }
-
     if (tabId === 'whatsapp') {
       if (waitingHumanCount > 0) {
         return (
@@ -276,11 +255,9 @@ export function Sidebar({
                   data-testid={tab.testId}
                   title={collapsed ? tab.label : undefined}
                   aria-label={
-                    tab.id === 'dashboard'
-                      ? 'Pedidos · Dashboard'
-                      : tab.id === 'settings'
-                        ? 'Ajustes · Configurações'
-                        : tab.label
+                    tab.id === 'settings'
+                      ? 'Ajustes · Configurações'
+                      : tab.label
                   }
                   aria-current={isActive ? 'page' : undefined}
                   onClick={() => onSelectTab(tab.id)}

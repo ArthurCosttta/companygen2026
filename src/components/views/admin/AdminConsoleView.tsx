@@ -39,6 +39,8 @@ import {
   type CrashTelemetryLogRow,
   type CrashTelemetrySummary,
 } from './AdminCrashLogsPanel';
+import { LiveAiCostPanel } from './LiveAiCostPanel';
+import type { TokenTelemetryState } from '@/hooks/useHighSaturationNotifications';
 
 interface AdminTicketRow {
   id: string;
@@ -168,10 +170,9 @@ interface AdminOverviewData {
     message: string;
   };
   engineHealth?: {
-    glm: { status: string; avgLatencyMs: number; fallbackRatePct: number };
-    runpod: { status: string; queueDepth: number };
+    deepseek: { status: string; avgLatencyMs: number; fallbackRatePct: number };
     smtp: { status: string };
-    failureRefunds24h: { glm: number; runpod: number; smtp: number; other: number; total: number };
+    failureRefunds24h: { deepseek: number; smtp: number; other: number; total: number };
   };
   kiwifyEvents?: AdminKiwifyEventRow[];
   featureFlags?: Record<string, AdminFeatureFlagDef>;
@@ -241,6 +242,7 @@ export function AdminConsoleView({
   const [filterChip, setFilterChip] = useState<ClientFilterChip>('all');
   const [drawerUser, setDrawerUser] = useState<AdminUser360Target | null>(null);
   const [enteringUserId, setEnteringUserId] = useState<string | null>(null);
+  const [aiCostTelemetry, setAiCostTelemetry] = useState<TokenTelemetryState | null>(null);
 
   const handleQuickEnterStore = async (targetUser: AdminUser360Target) => {
     if (enteringUserId) return;
@@ -351,6 +353,27 @@ export function AdminConsoleView({
   useEffect(() => {
     void loadOverview();
   }, [loadOverview]);
+
+  const loadAiCostTelemetry = useCallback(async () => {
+    try {
+      const res = await authenticatedFetch('/api/whatsapp/events', { method: 'GET' }, userId);
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.ok && json.tokenTelemetry && typeof json.tokenTelemetry === 'object') {
+        setAiCostTelemetry(json.tokenTelemetry as TokenTelemetryState);
+      }
+    } catch {
+      // Silencioso no polling admin
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (activeTab !== 'fleet') return;
+    void loadAiCostTelemetry();
+    const timer = window.setInterval(() => {
+      void loadAiCostTelemetry();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [activeTab, loadAiCostTelemetry]);
 
   const ticketsByUser = useMemo(() => {
     const map = new Map<string, number>();
@@ -1387,7 +1410,7 @@ export function AdminConsoleView({
             className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 dark:border-slate-800 dark:bg-[#111726]"
           >
             <h3 className="text-sm font-bold text-[#0F172A] dark:text-slate-100">
-              Economia Real por Crédito (Kiwify × GLM × RunPod)
+              Economia Real por Crédito (Kiwify × DeepSeek)
             </h3>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-[#090D16]">
@@ -1421,10 +1444,7 @@ export function AdminConsoleView({
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
               <span className="font-bold">Estornos automáticos 24h (failure_refund):</span>
               <span className="cg-tabular rounded-lg bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
-                GLM: {data?.engineHealth?.failureRefunds24h.glm ?? 0}
-              </span>
-              <span className="cg-tabular rounded-lg bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
-                RunPod: {data?.engineHealth?.failureRefunds24h.runpod ?? 0}
+                DeepSeek: {data?.engineHealth?.failureRefunds24h.deepseek ?? 0}
               </span>
               <span className="cg-tabular rounded-lg bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
                 SMTP: {data?.engineHealth?.failureRefunds24h.smtp ?? 0}
@@ -1555,21 +1575,21 @@ export function AdminConsoleView({
           <section className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111726]">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                <Activity className="size-4 text-[#2563EB]" /> GLM-5.3 Arquitetura
+                <Activity className="size-4 text-[#2563EB]" /> DeepSeek API oficial
               </div>
               <div className="cg-tabular mt-1 text-lg font-extrabold text-[#0F172A] dark:text-slate-100">
-                {data?.engineHealth?.glm.avgLatencyMs ?? 840} ms
+                {data?.engineHealth?.deepseek.avgLatencyMs ?? 840} ms
               </div>
               <p className="cg-tabular text-[11px] text-slate-500">
-                Fallback 24h: {data?.engineHealth?.glm.fallbackRatePct ?? 0}%
+                Falhas 24h: {data?.engineHealth?.deepseek.fallbackRatePct ?? 0}%
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111726]">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                <Zap className="size-4 text-violet-500" /> RunPod Imagens
+                <Zap className="size-4 text-violet-500" /> Imagens por IA
               </div>
               <div className="mt-1 text-lg font-extrabold uppercase text-emerald-600">
-                {data?.engineHealth?.runpod.status ?? 'healthy'}
+                Indisponível
               </div>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#111726]">
@@ -1580,6 +1600,17 @@ export function AdminConsoleView({
                 {data?.desktopFleet?.length ?? 0}
               </div>
             </div>
+          </section>
+
+          {/* Custo IA ao Vivo (Micro — Exclusivo Admin) */}
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#111726]">
+            <h3 className="mb-3 text-sm font-bold text-[#0F172A] dark:text-slate-100">
+              Custo IA ao Vivo (Micro · Somente Admin)
+            </h3>
+            <LiveAiCostPanel
+              telemetry={aiCostTelemetry}
+              onRefresh={() => void loadAiCostTelemetry()}
+            />
           </section>
 
           {/* Política de Versão Mínima + Frota */}

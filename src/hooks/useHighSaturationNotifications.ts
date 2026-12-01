@@ -17,6 +17,35 @@ import {
   triggerMobileVibrate,
 } from '@/utils/audio-alerts';
 
+export interface TokenTelemetryCall {
+  at: string;
+  customerName?: string;
+  intent?: string;
+  modelUsed?: string;
+  strategy?: string;
+  promptTokens: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  serverElapsedMs?: number;
+  messagePreview?: string;
+}
+
+export interface TokenTelemetryState {
+  calls: number;
+  zeroTokenReplies: number;
+  promptTokens: number;
+  cacheHitTokens: number;
+  cacheMissTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  totalCostUsd: number;
+  lastUsage: Record<string, unknown> | null;
+  recentCalls: TokenTelemetryCall[];
+}
+
 const DEFAULT_FUNNEL: D1FunnelMetrics = {
   visits: 0,
   productClicks: 0,
@@ -178,6 +207,18 @@ export function useHighSaturationNotifications({
   const [botConnected, setBotConnected] = useState(false);
   const [pausedThreads, setPausedThreads] = useState<string[]>([]);
   const [pausedThreadItems, setPausedThreadItems] = useState<PausedThreadItem[]>([]);
+  const [tokenTelemetry, setTokenTelemetry] = useState<TokenTelemetryState>({
+    calls: 0,
+    zeroTokenReplies: 0,
+    promptTokens: 0,
+    cacheHitTokens: 0,
+    cacheMissTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0,
+    totalCostUsd: 0,
+    lastUsage: null,
+    recentCalls: [],
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -249,6 +290,9 @@ export function useHighSaturationNotifications({
       Number(funnel.whatsappPurchaseMessages || 0),
       Number(funnel.d1ConfirmedOrders || 0),
       Number(funnel.d1RevenueCents || 0),
+      Number((data.tokenTelemetry as Record<string, unknown> | undefined)?.calls || 0),
+      Number((data.tokenTelemetry as Record<string, unknown> | undefined)?.zeroTokenReplies || 0),
+      Number((data.tokenTelemetry as Record<string, unknown> | undefined)?.totalTokens || 0),
     ].join('|');
     if (signature === lastPayloadSignatureRef.current) {
       return;
@@ -289,6 +333,9 @@ export function useHighSaturationNotifications({
     }
     if (data.d1Funnel && typeof data.d1Funnel === 'object') {
       setD1Funnel({ ...DEFAULT_FUNNEL, ...(data.d1Funnel as Partial<D1FunnelMetrics>) });
+    }
+    if (data.tokenTelemetry && typeof data.tokenTelemetry === 'object') {
+      setTokenTelemetry(data.tokenTelemetry as TokenTelemetryState);
     }
     if (typeof data.liveResponderActive === 'boolean') {
       setLiveResponderActive(data.liveResponderActive);
@@ -665,6 +712,7 @@ export function useHighSaturationNotifications({
     botConnected,
     pausedThreads,
     pausedThreadItems,
+    tokenTelemetry,
     waitingHumanCount,
     unreadUrgentCount,
     humanEscalationCount,

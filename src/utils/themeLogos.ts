@@ -54,3 +54,18 @@ export function useDocumentDarkMode(): boolean {
 
   return isDark;
 }
+
+export function toggleDocumentTheme(force?: boolean): boolean {
+  if (typeof document === 'undefined') return false;
+  const next = typeof force === 'boolean'
+    ? force
+    : !document.documentElement.classList.contains('dark');
+  document.documentElement.classList.toggle('dark', next);
+  try {
+    window.localStorage.setItem('cg_theme', next ? 'dark' : 'light');
+    window.dispatchEvent(new CustomEvent('companygen:theme-change'));
+  } catch {
+    // Ignore storage access failures
+  }
+  return next;
+}

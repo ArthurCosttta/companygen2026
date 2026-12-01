@@ -14,7 +14,7 @@ import {
 } from '../src/utils/fuzzySearch.ts';
 import { validateImageMagicBytes } from '../server/media-sanitize.mjs';
 import { createWorkspaceApi } from '../server/workspace.mjs';
-import { classifyAndRespondWithLocalAi } from '../server/ai-sofia-local.mjs';
+import { classifyAndRespondWithLocalAi } from '../server/whatsapp/core/index.mjs';
 
 const TEST_USER = '66666666-6666-4666-8666-666666666666';
 const EXPIRES = Math.floor(Date.now() / 1000) + 3600;

@@ -1,7 +1,6 @@
 import * as React from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, m } from 'motion/react';
 import {
-  ClipboardList,
   CreditCard,
   Download,
   Eye,
@@ -15,6 +14,7 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  RefreshCw,
   Search,
   Settings,
   ShieldCheck,
@@ -32,9 +32,13 @@ import {
   type CatalogProduct,
   type DashboardMetricsProjection,
 } from '@/schemas/profile.schema';
-import { updateBusinessProfile, type ProfileSnapshot } from '@/services/profile-service';
+import { loadBusinessProfile, updateBusinessProfile, type ProfileSnapshot } from '@/services/profile-service';
 import { authenticatedFetch } from '@/services/supabase-client';
+import { validateAndOptimizeImageFile } from '@/utils/imageOptimize';
 import { attemptOneTimeChunkReload, isChunkLoadError, lazyNamed } from '@/utils/chunk-recovery';
+import { uploadStorefrontMediaDataUrl } from './storefront-utils';
+import { invalidateAndRecompileCg1, useCgStorefrontCompiler } from '@/hooks/useCgStorefrontCompiler';
+import { listEditorialExtraPages } from './editorial-extra-pages';
 import { ensureFormulaV9 } from '../../../../shared/formula-ir/neutral-fallback-v9.mjs';
 import {
   deriveEditorialMetrics,
@@ -58,16 +62,15 @@ const StorePagesExpansionModal = lazyNamed(
 
 export interface EditorialStoreControlViewProps {
   profile: BusinessProfile;
-  dashboard: DashboardMetricsProjection | null;
+  dashboard?: DashboardMetricsProjection | null;
   ownerId: string;
   whatsappConnected: boolean;
-  pendingOrdersCount?: number;
   waitingHumanCount?: number;
   creditBalance?: number;
   hideTopPill?: boolean;
   isAdmin?: boolean;
   onSelectTab: (tab: SidebarTab) => void;
-  onOpenVitrine: () => void;
+  onOpenVitrine: (pageSlug?: string) => void;
   onOpenArchetypeComposer: () => void;
   onOpenCheckout: () => void;
   onRedoOnboarding: () => void;
@@ -95,10 +98,9 @@ interface PaletteCommandOption {
 
 export function EditorialStoreControlView({
   profile,
-  dashboard,
+  dashboard = null,
   ownerId,
   whatsappConnected,
-  pendingOrdersCount = 0,
   waitingHumanCount = 0,
   creditBalance,
   hideTopPill = false,
@@ -112,17 +114,52 @@ export function EditorialStoreControlView({
   onLogout,
 }: EditorialStoreControlViewProps) {
   const { showToast } = useToast();
+  const { stateDoc: editorialState } = useCgStorefrontCompiler(true, ownerId);
 
   const [filterMode, setFilterMode] = React.useState<EditorialCatalogFilter>('active');
   const [gridQuery, setGridQuery] = React.useState('');
   const [exportingZip, setExportingZip] = React.useState(false);
+  const [publishingVitrine, setPublishingVitrine] = React.useState(false);
+
+  const handleRefreshAndPublish = React.useCallback(async () => {
+    if (publishingVitrine) return;
+    setPublishingVitrine(true);
+    try {
+      const post = async (endpoint: string, payload: Record<string, unknown> = {}) => {
+        const response = await authenticatedFetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        }, ownerId);
+        const data = await response.json().catch(() => null);
+        if (!response.ok || !data?.ok) throw new Error(data?.error || 'Não foi possível atualizar a vitrine.');
+        return data;
+      };
+      await post('/api/workspace/cg1/publish-preflight');
+      if (!editorialState?.htmlPublic || editorialState.staleCatalog) {
+        await post('/api/workspace/cg1/compile', { skipGlm: false, rendererMode: 'editorial_html_v18', stageWhatsapp: false });
+      } else if (editorialState.staleWhatsapp || !editorialState.whatsappPack) {
+        await post('/api/pipeline/whatsapp-pack', { stageWhatsapp: false });
+      }
+      const latestProfile = await loadBusinessProfile(ownerId);
+      await post('/api/workspace/cg1/publish', { expectedRevision: latestProfile.revision });
+      const publishedProfile = await loadBusinessProfile(ownerId);
+      onProfileUpdated(publishedProfile);
+      void invalidateAndRecompileCg1(ownerId);
+      showToast({ type: 'success', message: 'Vitrine e atendimento atualizados no link público.' });
+    } catch (error) {
+      showToast({ type: 'error', message: error instanceof Error ? error.message : 'Falha ao atualizar a vitrine.' });
+    } finally {
+      setPublishingVitrine(false);
+    }
+  }, [editorialState, onProfileUpdated, ownerId, publishingVitrine, showToast]);
 
   const handleDownloadStoreZip = React.useCallback(async () => {
     if (exportingZip) return;
     setExportingZip(true);
     try {
       const mod = await import('./storefront-zip-builder');
-      const res = await mod.buildFaithfulStorefrontZip({ profile, owner: ownerId });
+      const res = await mod.buildFaithfulStorefrontZip({ profile, owner: ownerId, stateDoc: editorialState });
       if (!res?.blob || res.blob.size === 0) {
         throw new Error('O pacote .ZIP gerado veio vazio. Tente novamente.');
       }
@@ -131,13 +168,16 @@ export function EditorialStoreControlView({
       a.href = url;
       a.download = res.filename || 'vitrine-loja.zip';
       a.rel = 'noopener';
+      a.style.display = 'none';
       document.body.appendChild(a);
       a.click();
       a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000);
       showToast({
-        type: 'success',
-        message: `Vitrine exportada (${res.filename} · ${res.fileCount} arquivos)!`,
+        type: res.draft ? 'amber' : 'success',
+        message: res.draft
+          ? `Rascunho baixado (${res.filename}). ${profile.publishedStore?.published ? 'Atualize' : 'Publique'} a vitrine antes de hospedar esta cópia.`
+          : `Vitrine exportada (${res.filename} · ${res.fileCount} arquivos)!`,
       });
     } catch (err) {
       if (isChunkLoadError(err) || err instanceof TypeError) {
@@ -150,13 +190,55 @@ export function EditorialStoreControlView({
     } finally {
       setExportingZip(false);
     }
-  }, [exportingZip, ownerId, profile, showToast]);
+  }, [editorialState, exportingZip, ownerId, profile, showToast]);
 
-  // Inline editable store title state
+  // Inline editable store title & logo state
   const storeTitle = profile.business?.name?.trim() || 'Minha Loja';
   const [editingTitle, setEditingTitle] = React.useState(false);
   const [titleDraft, setTitleDraft] = React.useState(storeTitle);
   const titleInputRef = React.useRef<HTMLInputElement>(null);
+  const logoInputRef = React.useRef<HTMLInputElement>(null);
+  const [uploadingLogo, setUploadingLogo] = React.useState(false);
+
+  const handleUploadStoreLogo = React.useCallback(
+    async (file: File) => {
+      if (uploadingLogo) return;
+      setUploadingLogo(true);
+      try {
+        const optimized = await validateAndOptimizeImageFile(file, {
+          maxDimension: 640,
+          quality: 0.9,
+          minRecommendedPx: 120,
+        });
+        const uploadedUrl = await uploadStorefrontMediaDataUrl({
+          ownerId,
+          slotId: 'brand_logo',
+          dataUrl: optimized.dataUrl,
+        });
+        const snap = await updateBusinessProfile(
+          (draft) => {
+            draft.brand = {
+              ...(draft.brand || {}),
+              logoUrl: uploadedUrl,
+            };
+          },
+          undefined,
+          ownerId,
+        );
+        onProfileUpdated(snap);
+        await invalidateAndRecompileCg1(ownerId);
+          showToast({ type: 'success', message: 'Logo salva. Use Atualizar vitrine para publicar a mudança.' });
+      } catch (err) {
+        showToast({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'Não foi possível enviar a logo.',
+        });
+      } finally {
+        setUploadingLogo(false);
+      }
+    },
+    [onProfileUpdated, ownerId, showToast, uploadingLogo],
+  );
 
   React.useEffect(() => {
     if (!editingTitle) {
@@ -180,6 +262,8 @@ export function EditorialStoreControlView({
   const [simulatingOrder, setSimulatingOrder] = React.useState(false);
 
   const storePagesList = React.useMemo(() => {
+    const editorialPages = listEditorialExtraPages(editorialState);
+    if (editorialState?.rendererMode === 'editorial_html_v18' && editorialState.htmlPublic) return editorialPages;
     const rawPages = (
       profile.storeLayout?.formulasIr as {
         pages?: Array<{ id: string; slug: string; title: string; isHome?: boolean; campaignTheme?: string }>;
@@ -190,7 +274,7 @@ export function EditorialStoreControlView({
     }
     const formula = ensureFormulaV9(profile) as { pages?: Array<{ id: string; slug: string; title: string; isHome?: boolean; campaignTheme?: string }> };
     return Array.isArray(formula?.pages) ? formula.pages.filter((p) => p && !p.isHome) : [];
-  }, [profile]);
+  }, [editorialState, profile]);
 
   const handleSimulateOrderFromStore = React.useCallback(async () => {
     if (simulatingOrder) return;
@@ -429,9 +513,9 @@ export function EditorialStoreControlView({
       {
         id: EDITORIAL_COMMAND_IDS.OPEN_STUDIO,
         group: 'Ações Rápidas',
-        label: 'Abrir Estúdio Visual da Vitrine',
-        hint: 'Seções IA',
-        keywords: 'estudio visual composicao secoes ia',
+        label: 'Personalizar Vitrine',
+        hint: 'Editor Visual',
+        keywords: 'personalizar vitrine editor visual estudio glm v4',
         icon: Sparkles,
         run: () => {
           setPaletteOpen(false);
@@ -475,18 +559,6 @@ export function EditorialStoreControlView({
         run: () => {
           setPaletteOpen(false);
           onSelectTab('whatsapp');
-        },
-      },
-      {
-        id: EDITORIAL_COMMAND_IDS.NAV_ORDERS,
-        group: 'Navegação',
-        label: 'Pedidos',
-        hint: `${metrics.ordersCount} registrados`,
-        keywords: 'pedidos kanban vendas planilha caixa',
-        icon: ClipboardList,
-        run: () => {
-          setPaletteOpen(false);
-          onSelectTab('dashboard');
         },
       },
       {
@@ -557,17 +629,31 @@ export function EditorialStoreControlView({
     filterMode,
     handleEditProduct,
     handleOpenNewProduct,
-    isAdmin,
-    metrics.ordersCount,
-    onLogout,
-    onOpenArchetypeComposer,
-    onOpenCheckout,
     onOpenVitrine,
     onRedoOnboarding,
     onSelectTab,
     paletteQuery,
     whatsappConnected,
   ]);
+
+  React.useEffect(() => {
+    const onGlobalZip = () => {
+      void handleDownloadStoreZip();
+    };
+    const onStoreAction = (ev: Event) => {
+      const action = (ev as CustomEvent<{ action?: string }>)?.detail?.action;
+      if (action === 'new_product') handleOpenNewProduct();
+      else if (action === 'import_xlsx') setXlsxModalOpen(true);
+      else if (action === 'open_composer') onOpenArchetypeComposer();
+      else if (action === 'download_zip') void handleDownloadStoreZip();
+    };
+    window.addEventListener('companygen:download-zip', onGlobalZip);
+    window.addEventListener('companygen:store-action', onStoreAction);
+    return () => {
+      window.removeEventListener('companygen:download-zip', onGlobalZip);
+      window.removeEventListener('companygen:store-action', onStoreAction);
+    };
+  }, [handleDownloadStoreZip, handleOpenNewProduct, onOpenArchetypeComposer]);
 
   React.useEffect(() => {
     setActiveIndex(0);
@@ -604,7 +690,8 @@ export function EditorialStoreControlView({
     }
   };
 
-  const isOnline = Boolean(profile.publishedStore?.published);
+  const isOnline = Boolean(profile.publishedStore?.published && editorialState?.publishedRevision);
+  const hasPendingVitrineChanges = Boolean(editorialState?.staleCatalog || editorialState?.staleWhatsapp);
   const groupedCommands = React.useMemo(() => {
     const groups: Array<{
       name: PaletteCommandOption['group'];
@@ -634,7 +721,6 @@ export function EditorialStoreControlView({
           onOpenVitrine={onOpenVitrine}
           isOnline={isOnline}
           isAdmin={isAdmin}
-          pendingOrdersCount={pendingOrdersCount}
           waitingHumanCount={waitingHumanCount}
           creditBalance={creditBalance}
           onOpenCheckout={onOpenCheckout}
@@ -650,6 +736,39 @@ export function EditorialStoreControlView({
         <div className="flex flex-wrap items-center gap-x-7 gap-y-4">
           {/* Título da Loja Editável Inline */}
           <div className="flex items-center gap-4">
+            <input
+              ref={logoInputRef}
+              type="file"
+              data-testid="editorial-logo-file-input"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (file) void handleUploadStoreLogo(file);
+              }}
+            />
+            <button
+              type="button"
+              data-testid="editorial-logo-upload-btn"
+              disabled={uploadingLogo}
+              title={profile.brand?.logoUrl ? 'Trocar logo da loja' : 'Subir logo da loja'}
+              onClick={() => logoInputRef.current?.click()}
+              className="group relative flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xs transition hover:border-[#2563EB]"
+            >
+              {profile.brand?.logoUrl && !profile.brand.logoUrl.startsWith('data:image/svg+xml') ? (
+                <img
+                  src={profile.brand.logoUrl}
+                  alt={storeTitle}
+                  className="size-full object-cover"
+                />
+              ) : (
+                <div className="flex flex-col items-center justify-center gap-0.5 text-[#64748B] group-hover:text-[#2563EB]">
+                  <ImagePlus className="size-4" aria-hidden="true" />
+                  <span className="text-[9px] font-bold uppercase tracking-wider">Logo</span>
+                </div>
+              )}
+            </button>
             {editingTitle ? (
               <input
                 ref={titleInputRef}
@@ -704,7 +823,7 @@ export function EditorialStoreControlView({
                   isOnline ? 'text-[#10B981]' : 'text-amber-600',
                 )}
               >
-                {isOnline ? 'Online' : 'Rascunho'}
+                {isOnline ? hasPendingVitrineChanges ? 'Online · alterações pendentes' : 'Online' : 'Rascunho'}
               </span>
             </div>
           </div>
@@ -724,18 +843,21 @@ export function EditorialStoreControlView({
               </span>
               <span className="mt-1 text-[12px] font-medium text-[#64748B]">cliques</span>
             </div>
-
-            <div data-testid="editorial-metric-pedidos" className="flex flex-col">
-              <span className="text-[28px] font-bold leading-none tabular-nums tracking-tight text-[#09090B] sm:text-[34px]">
-                {metrics.ordersCount}
-              </span>
-              <span className="mt-1 text-[12px] font-medium text-[#64748B]">pedidos</span>
-            </div>
           </div>
         </div>
 
         {/* CTAs Principais à Direita */}
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            data-testid="editorial-refresh-publish-btn"
+            disabled={publishingVitrine}
+            onClick={() => void handleRefreshAndPublish()}
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#09090B] px-3.5 text-xs font-bold text-white transition hover:bg-[#202026] disabled:opacity-60"
+          >
+            {publishingVitrine ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <RefreshCw className="size-3.5" aria-hidden="true" />}
+            <span>{publishingVitrine ? 'Atualizando...' : isOnline ? 'Atualizar vitrine' : 'Publicar vitrine'}</span>
+          </button>
           <button
             type="button"
             data-testid="editorial-download-zip-btn"
@@ -751,20 +873,20 @@ export function EditorialStoreControlView({
             <span>{exportingZip ? 'Empacotando .ZIP...' : 'Baixar Loja (.ZIP)'}</span>
           </button>
 
-          {!whatsappConnected ? (
+          {!isOnline ? (
             <button
               type="button"
               data-testid="editorial-hero-cta"
-              onClick={() => onSelectTab('whatsapp')}
+              onClick={() => onOpenVitrine()}
               className="text-[15px] font-semibold text-[#2563EB] transition-colors hover:text-[#1D4ED8]"
             >
-              Conectar WhatsApp →
+              Ver prévia da vitrine →
             </button>
           ) : (
             <button
               type="button"
               data-testid="editorial-hero-cta"
-              onClick={onOpenVitrine}
+              onClick={() => window.open(new URL(`/l/${encodeURIComponent(profile.publishedStore.publicSlug)}`, window.location.origin).toString(), '_blank', 'noopener,noreferrer')}
               className="text-[15px] font-semibold text-[#2563EB] transition-colors hover:text-[#1D4ED8]"
             >
               Ver Vitrine Online →
@@ -841,7 +963,7 @@ export function EditorialStoreControlView({
             </span>
             <button
               type="button"
-              onClick={onOpenVitrine}
+              onClick={() => onOpenVitrine()}
               className="rounded-full border border-[#09090B] bg-[#09090B] px-3 py-1 text-xs font-bold text-white"
             >
               Principal
@@ -850,7 +972,7 @@ export function EditorialStoreControlView({
               <button
                 key={pg.slug}
                 type="button"
-                onClick={onOpenVitrine}
+                onClick={() => onOpenVitrine(pg.slug)}
                 className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#09090B] hover:bg-slate-100"
               >
                 {pg.title}
@@ -955,6 +1077,7 @@ export function EditorialStoreControlView({
               const stockCount = Number.isFinite(Number(product.stockQty ?? product.stock))
                 ? Math.max(0, Number(product.stockQty ?? product.stock))
                 : 0;
+              const showStock = product.itemType !== 'servico_agendado' && product.trackStock === true;
 
               return (
                 <article
@@ -983,6 +1106,7 @@ export function EditorialStoreControlView({
                           alt={product.name}
                           loading="lazy"
                           decoding="async"
+                          referrerPolicy="no-referrer"
                           onError={(e) => {
                             e.currentTarget.style.display = 'none';
                             const fb = e.currentTarget.nextElementSibling as HTMLElement | null;
@@ -993,9 +1117,9 @@ export function EditorialStoreControlView({
                             objectPosition: `${product.imageFocalPoint?.x ?? 50}% ${product.imageFocalPoint?.y ?? 50}%`,
                           }}
                         />
-                        <div className="hidden size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#F1F5F9] to-[#E2E8F0] text-[#64748B]">
+                        <div className="hidden size-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#F1F5F9] to-[#E2E8F0] px-2 text-center text-[#64748B]">
                           <ImagePlus className="size-5" aria-hidden="true" />
-                          <span className="text-[11px] font-medium">Adicionar foto</span>
+                          <span className="text-[11px] font-medium">Foto bloqueada · Trocar</span>
                         </div>
                       </>
                     ) : (
@@ -1020,12 +1144,12 @@ export function EditorialStoreControlView({
 
                     <div className="flex items-center justify-between gap-2 pt-1">
                       <span className="text-[15px] font-bold tabular-nums text-[#09090B]">
-                        {formatCurrencyBRL(product.priceCents)}
+                        {product.priceConfirmed === false ? 'Sob consulta' : formatCurrencyBRL(product.priceCents)}
                       </span>
 
-                      <span className="inline-flex shrink-0 items-center rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#475569] group-hover:hidden">
+                      {showStock && <span className="inline-flex shrink-0 items-center rounded-full bg-[#F1F5F9] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#475569] group-hover:hidden">
                         {stockCount} un.
-                      </span>
+                      </span>}
                       <span className="hidden shrink-0 items-center rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#09090B] group-hover:inline-flex">
                         Editar •••
                       </span>
@@ -1078,6 +1202,17 @@ export function EditorialStoreControlView({
 
         <button
           type="button"
+          data-testid="dock-import-xlsx-btn"
+          title="Importar até 5 planilhas"
+          onClick={() => setXlsxModalOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-xs sm:text-[13px] font-medium text-[#0B4DB8] transition-colors hover:bg-[#EFF6FF]"
+        >
+          <FileSpreadsheet className="size-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Planilhas</span>
+        </button>
+
+        <button
+          type="button"
           data-testid="dock-new-product-btn"
           onClick={handleOpenNewProduct}
           className="inline-flex shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full bg-[#09090B] px-3 py-1.5 sm:px-4 sm:py-2 text-xs sm:text-[13px] font-semibold text-white transition-colors hover:bg-[#18181B]"
@@ -1090,7 +1225,7 @@ export function EditorialStoreControlView({
       {/* 5. Paleta Combobox ⌘K Padrão Linear / Raycast */}
       <AnimatePresence>
         {paletteOpen ? (
-          <motion.div
+          <m.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -1098,7 +1233,7 @@ export function EditorialStoreControlView({
             className="fixed inset-0 z-50 flex items-start justify-center bg-[#09090B]/20 px-4 pt-[11vh]"
             onClick={() => setPaletteOpen(false)}
           >
-            <motion.div
+            <m.div
               initial={{ opacity: 0, scale: 0.985, y: -6 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.985, y: -6 }}
@@ -1245,8 +1380,8 @@ export function EditorialStoreControlView({
                 </span>
                 <span><kbd className="rounded border border-[#E2E8F0] bg-white px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd> comando rápido</span>
               </div>
-            </motion.div>
-          </motion.div>
+            </m.div>
+          </m.div>
         ) : null}
       </AnimatePresence>
 
@@ -1299,19 +1434,12 @@ export function EditorialStoreControlView({
             creditBalance={creditBalance ?? null}
             onClose={() => setExpansionModalOpen(false)}
             onNeedCredits={onOpenCheckout}
-            onPageCreated={(nextFormula) => {
+            onPageCreated={() => {
               setExpansionModalOpen(false);
-              void updateBusinessProfile(
-                (draft) => {
-                  draft.storeLayout = {
-                    ...draft.storeLayout,
-                    formulasIr: nextFormula,
-                    updatedAt: new Date().toISOString(),
-                  };
-                },
-                undefined,
-                ownerId,
-              ).then((snap) => onProfileUpdated(snap));
+              void invalidateAndRecompileCg1(ownerId);
+              void loadBusinessProfile(ownerId)
+                .then((snap) => onProfileUpdated(snap))
+                .catch(() => {});
             }}
           />
         </React.Suspense>

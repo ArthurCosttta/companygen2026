@@ -236,11 +236,61 @@ export async function loadStorefrontSnapshot({
     }
   }
 
-  if (!profileData && !formulasIr) {
+  // O pacote publicado é imutável até a próxima publicação; edições ficam no rascunho.
+  let publishedSnapshot = await readJsonFile(path.join(root, ownerId, 'storefront-cg1-published.json'), null);
+  if (isCloudStorageEnabled()) {
+    try {
+      const buf = await downloadStorefrontFileFromStorage({
+        userId: ownerId,
+        relativePath: 'storefront-cg1-published.json',
+        fetchImpl,
+      });
+      if (buf) {
+        const remoteSnapshot = JSON.parse(buf.toString('utf8'));
+        if (!publishedSnapshot || Number(remoteSnapshot?.publicationRevision) > Number(publishedSnapshot?.publicationRevision)) {
+          publishedSnapshot = remoteSnapshot;
+        }
+      }
+    } catch {}
+  }
+  const hasPublishedSnapshot = Boolean(
+    publishedSnapshot?.schemaVersion === 'cg/publication/1' &&
+    publishedSnapshot?.rendererMode === 'editorial_html_v18' &&
+    publishedSnapshot?.promptHashes?.storefront &&
+    publishedSnapshot?.htmlPublic &&
+    publishedSnapshot?.profile,
+  );
+  if (hasPublishedSnapshot) profileData = publishedSnapshot.profile;
+
+  // Compatibilidade para lojas publicadas antes do pacote versionado.
+  let cg1PublicHtml = '';
+  let extraPages = {};
+  if (hasPublishedSnapshot) {
+    cg1PublicHtml = String(publishedSnapshot.htmlPublic);
+    extraPages = publishedSnapshot.extraPages || {};
+  } else {
+    let cg1Parsed = await readJsonFile(path.join(root, ownerId, 'storefront-cg1.json'), null);
+    if (!cg1Parsed && isCloudStorageEnabled()) {
+      try {
+        const buf = await downloadStorefrontFileFromStorage({ userId: ownerId, relativePath: 'storefront-cg1.json', fetchImpl });
+        if (buf) cg1Parsed = JSON.parse(buf.toString('utf8'));
+      } catch {}
+    }
+    if (profileData?.publishedStore?.published === true && profileData?.publishedStore?.snapshotRequired !== true && cg1Parsed?.rendererMode === 'editorial_html_v18' && cg1Parsed?.promptId === 'estacao2_editorial_html_v18' && cg1Parsed?.promptHashes?.storefront && !cg1Parsed?.staleCatalog) {
+      cg1PublicHtml = String(cg1Parsed.htmlPublic || '');
+      extraPages = cg1Parsed.extraPages || {};
+    }
+  }
+
+  if (!profileData && !formulasIr && !cg1PublicHtml) {
     return { ok: false, status: 404, error: 'Loja não encontrada ou ainda sem dados cadastrados.' };
   }
 
-  const isPublished = Boolean(profileData?.publishedStore?.published);
+  if (!cg1PublicHtml) {
+    return { ok: false, status: 409, error: 'Vitrine editorial aguardando geração.' };
+  }
+
+  const isPublished = Boolean(hasPublishedSnapshot || profileData?.publishedStore?.published);
   if (!allowDraft && !isPublished) {
     return { ok: false, status: 403, error: 'Esta loja ainda está em configuração e não foi publicada.' };
   }
@@ -255,8 +305,11 @@ export async function loadStorefrontSnapshot({
     status: 200,
     ownerId,
     draft: !isPublished,
-    source: formulasIr ? 'formulas_ir' : 'profile_fallback',
+    source: 'cg1_editorial_public',
     profile: safeProfile,
     formulasIr,
+    cg1PublicHtml,
+    extraPages,
+    publicationRevision: hasPublishedSnapshot ? Number(publishedSnapshot.publicationRevision) || 0 : Number(profileData?.publishedStore?.sourceRevision) || 0,
   };
 }

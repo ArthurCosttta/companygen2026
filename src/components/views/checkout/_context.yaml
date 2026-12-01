@@ -1,0 +1,13 @@
+container: src/components/views/checkout
+domain: access
+purpose: "Fluxo de planos, simulacao de consumo de creditos e checkout/renovacao (Kiwify / codigos)."
+owns_state:
+  - props:access_session_and_plan_selection
+entrypoints:
+  CheckoutPlansView.tsx: "Tela de selecao de planos com integracao Kiwify e import de CreditPlan via @/schemas/checkout.schema"
+  CreditDurationSimulator.tsx: "Simulador interativo de duracao de creditos por volume de uso"
+invariants:
+  - "Tipos compartilhados devem residir em src/schemas/checkout.schema.ts para evitar ciclo entre CheckoutPlansView e CreditDurationSimulator"
+verify:
+  - "npm run typecheck"
+  - "npm run build"

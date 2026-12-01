@@ -128,10 +128,9 @@ test.describe('FILA 07 Word-Class QA: Admin 360°, Support Read-Only, Kiwify DLQ
         message: 'Alerta Canário DOM WhatsApp: 2 contas reportaram seletores degradados nas últimas 12h.',
       },
       engineHealth: {
-        glm: { status: 'healthy', avgLatencyMs: 790, fallbackRatePct: 2 },
-        runpod: { status: 'healthy', queueDepth: 0 },
+        deepseek: { status: 'healthy', avgLatencyMs: 790, fallbackRatePct: 2 },
         smtp: { status: 'healthy' },
-        failureRefunds24h: { glm: 1, runpod: 0, smtp: 0, other: 0, total: 1 },
+        failureRefunds24h: { deepseek: 1, smtp: 0, other: 0, total: 1 },
       },
       kiwifyEvents: [
         {

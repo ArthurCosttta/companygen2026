@@ -2,7 +2,17 @@
 import { ArrowLeft, ArrowRight, Check, Copy, ExternalLink, MessageSquare, RefreshCw, Terminal } from 'lucide-react';
 import { getDesktopBridge, type DesktopWhatsappBridge } from '@/hooks/useWebviewWhatsappResponder';
 
-const WINDOWS_INSTALL_COMMAND = 'irm https://companygen.store/install.ps1 | iex';
+const FALLBACK_WINDOWS_INSTALL_URL = 'https://companygen-app.web.app/api/desktop/install.ps1';
+function getWindowsInstallCommand(): string {
+  const origin =
+    typeof window !== 'undefined' && /^https?:/i.test(window.location.origin)
+      ? window.location.origin
+      : 'https://companygen-app.web.app';
+  const scriptUrl = origin.includes('localhost') || origin.includes('127.0.0.1')
+    ? FALLBACK_WINDOWS_INSTALL_URL
+    : `${origin}/api/desktop/install.ps1`;
+  return `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${scriptUrl}' | iex"`;
+}
 
 function desktopBridge(): DesktopWhatsappBridge | undefined {
   return getDesktopBridge();
@@ -112,9 +122,10 @@ export const RealWhatsAppWeb = memo(function RealWhatsAppWeb({
   }, [bridge, onIdentity]);
 
   if (!bridge) {
+    const windowsInstallCommand = getWindowsInstallCommand();
     const handleCopyInstallCmd = async () => {
       try {
-        await navigator.clipboard.writeText(WINDOWS_INSTALL_COMMAND);
+        await navigator.clipboard.writeText(windowsInstallCommand);
         setCopiedCmd(true);
         setTimeout(() => setCopiedCmd(false), 2500);
       } catch {
@@ -148,7 +159,7 @@ export const RealWhatsAppWeb = memo(function RealWhatsAppWeb({
             data-testid="wpp-install-command-code"
             className="overflow-x-auto rounded-lg border border-slate-200 dark:border-[#334155] bg-[#0F172A] p-3 font-mono text-[11px] text-emerald-300 select-all"
           >
-            {WINDOWS_INSTALL_COMMAND}
+            {windowsInstallCommand}
           </pre>
 
           <div className="flex flex-wrap items-center gap-2">

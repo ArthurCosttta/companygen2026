@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { formatCurrencyBRL, type CatalogProduct } from '@/schemas/profile.schema';
 import { ensureSafeAccentContrast, ensureSafeInkContrast, renderHighlightedCopy } from './AtomicGrammarCompiler';
+import { useVisibilityAwareInterval } from '@/hooks/useVisibilityAwareInterval';
 
 const MONO_FONT = "'IBM Plex Mono', 'JetBrains Mono', ui-monospace, monospace";
 const CONDENSED_FONT = "'Big Shoulders Display', 'Archivo', Impact, sans-serif";
@@ -37,13 +38,9 @@ export function FlipCountdownMatrix({
 }) {
   const [remainingSec, setRemainingSec] = useState(Math.max(3600, Math.round(targetHours * 3600) + 1423));
 
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-      setRemainingSec((s) => (s > 1 ? s - 1 : targetHours * 3600));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, [targetHours]);
+  useVisibilityAwareInterval(() => {
+    setRemainingSec((s) => (s > 1 ? s - 1 : targetHours * 3600));
+  }, 1000);
 
   const days = Math.floor(remainingSec / 86400);
   const hours = Math.floor((remainingSec % 86400) / 3600);

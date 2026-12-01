@@ -1,7 +1,22 @@
 {
-  "generatedAt": "2026-11-24T17:15:30.087Z",
-  "edgeCount": 830,
+  "generatedAt": "2026-12-01T09:48:37.803Z",
+  "edgeCount": 1347,
   "edges": [
+    {
+      "from": "desktop/main.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/describe-image.mjs"
+    },
+    {
+      "from": "desktop/main.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/prewarm-local-whisper.mjs"
+    },
+    {
+      "from": "desktop/main.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/transcribe-audio.mjs"
+    },
     {
       "from": "desktop/main.mjs",
       "type": "imports",
@@ -10,7 +25,7 @@
     {
       "from": "desktop/main.mjs",
       "type": "imports",
-      "to": "shared/whatsapp-webview-script.mjs"
+      "to": "shared/whatsapp-webview/index.mjs"
     },
     {
       "from": "server/access-and-checkout.mjs",
@@ -260,6 +275,16 @@
     {
       "from": "server/admin-console.mjs",
       "type": "serves",
+      "to": "route:/api/desktop/install.cmd"
+    },
+    {
+      "from": "server/admin-console.mjs",
+      "type": "serves",
+      "to": "route:/api/desktop/install.ps1"
+    },
+    {
+      "from": "server/admin-console.mjs",
+      "type": "serves",
       "to": "route:/api/desktop/release-policy"
     },
     {
@@ -281,11 +306,6 @@
       "from": "server/admin-console.mjs",
       "type": "reads",
       "to": "disk:_kiwify_events.json"
-    },
-    {
-      "from": "server/admin-console.mjs",
-      "type": "reads",
-      "to": "disk:admin_registry.json"
     },
     {
       "from": "server/admin-console.mjs",
@@ -330,12 +350,27 @@
     {
       "from": "server/ai-global-agent.mjs",
       "type": "imports",
-      "to": "server/storefront-molde-fs.mjs"
+      "to": "server/lib/store-pipeline.mjs"
     },
     {
       "from": "server/ai-global-agent.mjs",
       "type": "imports",
-      "to": "server/sync-engine.mjs"
+      "to": "server/whatsapp/brain-defaults.mjs"
+    },
+    {
+      "from": "server/ai-global-agent.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-brain.mjs"
+    },
+    {
+      "from": "server/ai-global-agent.mjs",
+      "type": "imports",
+      "to": "shared/global-ai-actions.mjs"
+    },
+    {
+      "from": "server/ai-global-agent.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
     },
     {
       "from": "server/ai-global-agent.mjs",
@@ -345,207 +380,17 @@
     {
       "from": "server/ai-global-agent.mjs",
       "type": "writes",
-      "to": "disk:orders.json"
+      "to": "disk:global-ai-last-usage.json"
+    },
+    {
+      "from": "server/ai-global-agent.mjs",
+      "type": "writes",
+      "to": "disk:sofia_brain.json"
     },
     {
       "from": "server/ai-global-agent.mjs",
       "type": "reads",
-      "to": "disk:orders.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "imports",
-      "to": "server/access-and-checkout.mjs"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "imports",
-      "to": "server/media-transcribe.mjs"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "imports",
-      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/brain"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/classify-and-draft"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/config"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/human-drafts"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/message-flows"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/message-flows/action"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/message-flows/generate-more"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/notifications/action"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/refund-failed-send"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/runtime"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/simulate-or-reply"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/templates"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/ai/transcribe-audio"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/events"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/events/ack"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/events/test-alarm"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/handoff-ack"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/notifications/ack"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/purchase-confirm"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "serves",
-      "to": "route:/api/whatsapp/traffic/click"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
-      "to": "disk:configuracoes.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
-      "to": "disk:orders.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
       "to": "disk:sofia_brain.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
-      "to": "disk:templates.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
-      "to": "disk:whatsapp_events.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "writes",
-      "to": "disk:whatsapp_flows.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:config_loja.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:configuracoes.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:metrics.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:orders.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:profile.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:skus.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:sofia_brain.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:templates.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:whatsapp_events.json"
-    },
-    {
-      "from": "server/ai-sofia-local.mjs",
-      "type": "reads",
-      "to": "disk:whatsapp_flows.json"
     },
     {
       "from": "server/ai-spreadsheet-engine.mjs",
@@ -556,6 +401,11 @@
       "from": "server/ai-spreadsheet-engine.mjs",
       "type": "imports",
       "to": "server/sync-engine.mjs"
+    },
+    {
+      "from": "server/ai-spreadsheet-engine.mjs",
+      "type": "imports",
+      "to": "shared/formatters.mjs"
     },
     {
       "from": "server/ai-spreadsheet-engine.mjs",
@@ -566,6 +416,11 @@
       "from": "server/ai-spreadsheet-engine.mjs",
       "type": "imports",
       "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
+    },
+    {
+      "from": "server/ai-spreadsheet-engine.mjs",
+      "type": "imports",
+      "to": "shared/xlsx/core.mjs"
     },
     {
       "from": "server/ai-spreadsheet-engine.mjs",
@@ -618,6 +473,151 @@
       "to": "shared/formula-ir/visual-math-engine.mjs"
     },
     {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "server/crash-telemetry.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "server/stores/catalog-store.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "shared/formatters.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/catalog/enrich-batch"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/catalog/ingest"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/catalog/resolve-conflicts"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/catalog/state"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/catalog/undo"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "reads",
+      "to": "disk:catalog.json"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "reads",
+      "to": "disk:catalog_snapshots.json"
+    },
+    {
+      "from": "server/catalog-batch-enricher.mjs",
+      "type": "reads",
+      "to": "disk:skus_enriched.json"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "server/crash-telemetry.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "serves",
+      "to": "route:/api/onboarding/cg1-"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "serves",
+      "to": "route:/api/onboarding/cg1-approve"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "serves",
+      "to": "route:/api/onboarding/cg1-proposal"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "writes",
+      "to": "disk:brief-input.json"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "writes",
+      "to": "disk:proposal.json"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "reads",
+      "to": "disk:brief-input.json"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "reads",
+      "to": "disk:catalog.json"
+    },
+    {
+      "from": "server/cg1-intent-pipeline.mjs",
+      "type": "reads",
+      "to": "disk:proposal.json"
+    },
+    {
       "from": "server/crash-telemetry.mjs",
       "type": "imports",
       "to": "server/access-and-checkout.mjs"
@@ -663,6 +663,406 @@
       "to": "server/workspace.mjs"
     },
     {
+      "from": "server/lib/acompanhamento-ui.mjs",
+      "type": "fetches",
+      "to": "route:/api/acompanhamento/decisao"
+    },
+    {
+      "from": "server/lib/acompanhamento-ui.mjs",
+      "type": "fetches",
+      "to": "route:/api/acompanhamento/list"
+    },
+    {
+      "from": "server/lib/acompanhamento-ui.mjs",
+      "type": "serves",
+      "to": "route:/api/acompanhamento/decisao"
+    },
+    {
+      "from": "server/lib/acompanhamento-ui.mjs",
+      "type": "serves",
+      "to": "route:/api/acompanhamento/list"
+    },
+    {
+      "from": "server/lib/ai-provider-registry.mjs",
+      "type": "imports",
+      "to": "server/lib/glm-client.mjs"
+    },
+    {
+      "from": "server/lib/ai-provider-registry.mjs",
+      "type": "serves",
+      "to": "route:/api/chat"
+    },
+    {
+      "from": "server/lib/catalog-business-match.mjs",
+      "type": "imports",
+      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
+    },
+    {
+      "from": "server/lib/editorial-catalog-data.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
+    },
+    {
+      "from": "server/lib/editorial-html-quality.mjs",
+      "type": "imports",
+      "to": "server/lib/editorial-catalog-data.mjs"
+    },
+    {
+      "from": "server/lib/glm-single-package.mjs",
+      "type": "imports",
+      "to": "server/lib/llm-usage.mjs"
+    },
+    {
+      "from": "server/lib/glm-single-package.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/lib/glm-single-package.mjs",
+      "type": "imports",
+      "to": "server/lib/store-pipeline.mjs"
+    },
+    {
+      "from": "server/lib/glm-single-package.mjs",
+      "type": "imports",
+      "to": "shared/formula-ir/brief-questions.mjs"
+    },
+    {
+      "from": "server/lib/glm-single-package.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
+    },
+    {
+      "from": "server/lib/parse-onboarding-questions.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
+    },
+    {
+      "from": "server/lib/prompt-registry.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "fetches",
+      "to": "route:/api/pipeline/prompts/"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "fetches",
+      "to": "route:/api/pipeline/studio"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "fetches",
+      "to": "route:/api/pipeline/test-glm"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/providers"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/studio"
+    },
+    {
+      "from": "server/lib/prompt-studio-ui.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/test-glm"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/acompanhamento-ui.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/catalog-business-match.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/glm-single-package.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/llm-usage.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-studio-ui.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/store-pipeline.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication-events.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/supabase-storage-sync.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/convert-pack.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/create-publication.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/profile-with-brief.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/stage-pack.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/acompanhamento/decisao"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/acompanhamento/list"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/add-page"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/build-package"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/build-status"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/extract-catalog"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/generate-storefront"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/import-authored-package"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/onboarding-autofill"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/onboarding-questions"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/providers"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/providers/test"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/recommend-pages"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/studio"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/test-glm"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/understand-business"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/whatsapp-pack"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/cg1/state"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/cg1/compile"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/cg1/publish"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/cg1/publish-preflight"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/workspace/cg1/state"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "writes",
+      "to": "disk:pipeline-catalog.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "writes",
+      "to": "disk:pipeline-generation-trace.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "writes",
+      "to": "disk:pipeline-understanding.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "writes",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp-pack-30.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "reads",
+      "to": "disk:publication-cg1.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1-published.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp-cg1.json"
+    },
+    {
+      "from": "server/lib/store-pipeline-routes.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/editorial-catalog-data.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/editorial-html-quality.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/llm-usage.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/pipeline-generation-audit.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "server/lib/whatsapp-pack-quality.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "shared/formula-ir/brief-questions.mjs"
+    },
+    {
+      "from": "server/lib/store-pipeline.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
+    },
+    {
+      "from": "server/lib/storefront-publication.mjs",
+      "type": "imports",
+      "to": "server/sync-engine.mjs"
+    },
+    {
       "from": "server/middleware/ai-budget.mjs",
       "type": "imports",
       "to": "server/middleware/bounded-map.mjs"
@@ -703,9 +1103,24 @@
       "to": "disk:profile.json"
     },
     {
+      "from": "server/public-storefront-loader.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1-published.json"
+    },
+    {
+      "from": "server/public-storefront-loader.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
       "from": "server/section-property-prompts.mjs",
       "type": "imports",
       "to": "server/tuple-specification-module.mjs"
+    },
+    {
+      "from": "server/section-property-prompts.mjs",
+      "type": "imports",
+      "to": "shared/formatters.mjs"
     },
     {
       "from": "server/section-property-prompts.mjs",
@@ -765,7 +1180,22 @@
     {
       "from": "server/storefront-molde-fs.mjs",
       "type": "imports",
-      "to": "server/molde-html-emitter.mjs"
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "imports",
+      "to": "server/lib/parse-onboarding-questions.mjs"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "imports",
+      "to": "server/lib/store-pipeline.mjs"
     },
     {
       "from": "server/storefront-molde-fs.mjs",
@@ -816,6 +1246,11 @@
       "from": "server/storefront-molde-fs.mjs",
       "type": "imports",
       "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "imports",
+      "to": "shared/store-brief/store-brief-schema.mjs"
     },
     {
       "from": "server/storefront-molde-fs.mjs",
@@ -889,6 +1324,16 @@
     },
     {
       "from": "server/storefront-molde-fs.mjs",
+      "type": "writes",
+      "to": "disk:onboarding-questions-last-attempt.json"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "writes",
+      "to": "disk:onboarding-questions-last-response.json"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
       "type": "reads",
       "to": "disk:formulas-ir.json"
     },
@@ -896,6 +1341,41 @@
       "from": "server/storefront-molde-fs.mjs",
       "type": "reads",
       "to": "disk:image-jobs.json"
+    },
+    {
+      "from": "server/storefront-molde-fs.mjs",
+      "type": "reads",
+      "to": "disk:onboarding-questions-last-response.json"
+    },
+    {
+      "from": "server/stores/catalog-store.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/stores/catalog-store.mjs",
+      "type": "imports",
+      "to": "shared/formatters.mjs"
+    },
+    {
+      "from": "server/stores/catalog-store.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "server/stores/catalog-store.mjs",
+      "type": "imports",
+      "to": "shared/xlsx/core.mjs"
+    },
+    {
+      "from": "server/stores/orders-store.mjs",
+      "type": "writes",
+      "to": "disk:orders.json"
+    },
+    {
+      "from": "server/stores/orders-store.mjs",
+      "type": "reads",
+      "to": "disk:orders.json"
     },
     {
       "from": "server/supabase-storage-sync.mjs",
@@ -906,6 +1386,11 @@
       "from": "server/support-and-qr.mjs",
       "type": "imports",
       "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/support-and-qr.mjs",
+      "type": "imports",
+      "to": "server/crash-telemetry.mjs"
     },
     {
       "from": "server/support-and-qr.mjs",
@@ -938,6 +1423,1371 @@
       "to": "shared/formula-ir/visual-math-engine.mjs"
     },
     {
+      "from": "server/whatsapp/ask-model.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/whatsapp/ask-model.mjs",
+      "type": "imports",
+      "to": "server/lib/llm-usage.mjs"
+    },
+    {
+      "from": "server/whatsapp/ask-model.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/whatsapp/ask-model.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/build-model-context.mjs"
+    },
+    {
+      "from": "server/whatsapp/ask-model.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/build-vision-content.mjs"
+    },
+    {
+      "from": "server/whatsapp/attach-thread-context.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-catalog-media.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/confirmed-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-catalog-media.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/is-valid-product-media-url.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-catalog-media.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-catalog-media.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/resolve-item.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-store-facts.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/confirmed-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-store-facts.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-service.mjs"
+    },
+    {
+      "from": "server/whatsapp/build-store-facts.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/resolve-item.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/ask-model.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/build-catalog-media.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/build-store-facts.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compose-factual-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compose-local-vision-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compose-menu-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compose-store-hours-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compose-utility-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/confirmed-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/detect-prompt-injection.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/format-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-service.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-visual-description.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/resolve-item.mjs"
+    },
+    {
+      "from": "server/whatsapp/choose-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/select-library-message.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-factual-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/confirmed-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-factual-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-service.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-factual-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-local-vision-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-visual-description.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-local-vision-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-menu-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-service.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-menu-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-store-hours-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/compose-utility-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/convert-pack.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/check-anti-ban-rate-limit.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/anti-ban-reply-history.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/choose-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/classify-whatsapp-message.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/is-store-open-now.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/match-custom-quick-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-catalog-products.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/verify-financial-output.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-whatsapp-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/catalog-item-facts.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-whatsapp-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/detect-source-component.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-whatsapp-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/extract-items-from-whatsapp-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/classify-whatsapp-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/detect-prompt-injection.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/detect-source-component.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/extract-items-from-whatsapp-text.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/catalog-item-facts.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/extract-items-from-whatsapp-text.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/find-best-catalog-product.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/find-best-catalog-product.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/find-best-catalog-product.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/stopwords.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/format-catalog-price.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/format-brl.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-glm-config.mjs",
+      "type": "imports",
+      "to": "server/lib/ai-provider-registry.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-glm-config.mjs",
+      "type": "imports",
+      "to": "server/lib/prompt-registry.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-glm-config.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/default_glm_model.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-glm-config.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/read-dot-env-cached.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-random-greeting.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/acolhedor_greetings.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/get-sofia-cached-context.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/context-cache-state.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/stores/orders-store.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/attach-thread-context.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/brain-defaults.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compute-d1-funnel.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/catalog-item-facts.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/check-anti-ban-rate-limit.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/classify-and-respond-with-local-ai.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/classify-whatsapp-message.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/default_ollama_url.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/detect-ollama-models.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/format-brl.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/get-glm-config.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/is-off-hours.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/load-custom-quick-replies.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/load-rag-docs-from-disk.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-catalog-products.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/record-anti-ban-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/sanitize-customer-display-name.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/sort-notifications.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/sort-queue-items.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/split-reply-into-bubbles.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/sync-brain-docs-to-context-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/verify-financial-output.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/create-publication.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-ack-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-brain-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-events-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-human-drafts-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-library-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-message-job-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-refund-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-runtime-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-test-alarm-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-trace-event-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-traffic-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/handle-transcribe-route.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/attach-visual-context.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-visual-description.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/sanitize-trace-steps.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/synthesize-reply-audio.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/transcribe-audio.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/message-job-state.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-brain.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/profile-with-brief.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/resolve-item.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/sanitize-phone.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/simulate-or-reply"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:config_loja.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:configuracoes.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:metrics.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:orders.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:publication-cg1.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:publication.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:sofia_brain.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1-published.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
+      "from": "server/whatsapp/core/handle-whatsapp-ai-routes.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/core/has-identity-or-bot-leak.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/has-price-hallucination.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/parse-brl-cents-in-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/interpolate-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/clean-whatsapp-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/invalidate-sofia-context-cache.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/context-cache-state.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/is-off-hours.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/is-store-open-now.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/load-custom-quick-replies.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-supported-flow.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/load-custom-quick-replies.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/migrate-templates.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/load-custom-quick-replies.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "server/whatsapp/core/load-custom-quick-replies.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/find-best-catalog-product.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/format-catalog-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/interpolate-quick-reply.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/is-valid-product-media-url.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/normalize-for-match.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/match-custom-quick-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/reply-coverage.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/record-anti-ban-reply.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/anti-ban-reply-history.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/set-sofia-cached-context.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/context-cache-state.mjs"
+    },
+    {
+      "from": "server/whatsapp/core/verify-financial-output.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/has-price-hallucination.mjs"
+    },
+    {
+      "from": "server/whatsapp/create-publication.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "server/whatsapp/empty-events.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/stores/orders-store.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compute-d1-funnel.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/sanitize-phone.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/notifications/action"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/events/ack"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/handoff-ack"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/notifications/ack"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/purchase-confirm"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "reads",
+      "to": "disk:metrics.json"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "reads",
+      "to": "disk:orders.json"
+    },
+    {
+      "from": "server/whatsapp/handle-ack-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/brain-defaults.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-brain.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/brain"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "writes",
+      "to": "disk:configuracoes.json"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "writes",
+      "to": "disk:sofia_brain.json"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "reads",
+      "to": "disk:configuracoes.json"
+    },
+    {
+      "from": "server/whatsapp/handle-brain-route.mjs",
+      "type": "reads",
+      "to": "disk:sofia_brain.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/brain-defaults.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compute-d1-funnel.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-brain.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/events"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:configuracoes.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:metrics.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:orders.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:profile.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:sofia_brain.json"
+    },
+    {
+      "from": "server/whatsapp/handle-events-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-human-drafts-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/human-drafts"
+    },
+    {
+      "from": "server/whatsapp/handle-human-drafts-route.mjs",
+      "type": "reads",
+      "to": "disk:skus.json"
+    },
+    {
+      "from": "server/whatsapp/handle-library-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-supported-flow.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-library-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/migrate-templates.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-library-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-library-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/message-flows"
+    },
+    {
+      "from": "server/whatsapp/handle-library-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/message-flows/action"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/message-job-state.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/message-job"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-message-job-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-refund-route.mjs",
+      "type": "imports",
+      "to": "server/access-and-checkout.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-refund-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-refund-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/refund-failed-send"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/runtime"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-runtime-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-test-alarm-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/push-notification.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-test-alarm-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/events/test-alarm"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/sanitize-trace-steps.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/trace-event"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-trace-event-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/compute-d1-funnel.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/traffic/click"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "reads",
+      "to": "disk:metrics.json"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "reads",
+      "to": "disk:orders.json"
+    },
+    {
+      "from": "server/whatsapp/handle-traffic-route.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/handle-transcribe-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-transcribe-route.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/transcribe-audio.mjs"
+    },
+    {
+      "from": "server/whatsapp/handle-transcribe-route.mjs",
+      "type": "serves",
+      "to": "route:/api/whatsapp/ai/transcribe-audio"
+    },
+    {
+      "from": "server/whatsapp/media/attach-visual-context.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-visual-description.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/attach-visual-context.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/describe-image.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/describe-image.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/ensure-local-whisper.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/ensure-local-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/ensure-local-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/python-candidates.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/ensure-local-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/whisper-health.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/prewarm-local-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/ensure-local-whisper.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/read-stt-env.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/run-python-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/run-python-whisper.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/python-candidates.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/synthesize-reply-audio.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-stt-env.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-audio.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-audio.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/detect-audio-format.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-audio.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/read-stt-env.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-audio.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/transcribe-local.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-local.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-local.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/ensure-local-whisper.mjs"
+    },
+    {
+      "from": "server/whatsapp/media/transcribe-local.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/run-python-whisper.mjs"
+    },
+    {
+      "from": "server/whatsapp/migrate-templates.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "server/whatsapp/migrate-templates.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "server/whatsapp/normalize-brain.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/brain-defaults.mjs"
+    },
+    {
+      "from": "server/whatsapp/normalize-brain.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/sanitize-phone.mjs"
+    },
+    {
+      "from": "server/whatsapp/normalize-events.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/normalize-events.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/normalize-runtime.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-runtime.mjs"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/empty-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-events.mjs"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/sanitize-phone.mjs"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/serialize-dir.mjs"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/push-notification.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_events.json"
+    },
+    {
+      "from": "server/whatsapp/resolve-item.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/select-library-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/confirmed-price.mjs"
+    },
+    {
+      "from": "server/whatsapp/select-library-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/normalize-text.mjs"
+    },
+    {
+      "from": "server/whatsapp/select-library-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/reply-coverage.mjs"
+    },
+    {
+      "from": "server/whatsapp/select-library-message.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/resolve-item.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/convert-pack.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/create-publication.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-supported-flow.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/migrate-templates.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/profile-with-brief.mjs"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "writes",
+      "to": "disk:publication-cg1.json"
+    },
+    {
+      "from": "server/whatsapp/stage-pack.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp-cg1.json"
+    },
+    {
       "from": "server/workspace.mjs",
       "type": "imports",
       "to": "server/access-and-checkout.mjs"
@@ -955,17 +2805,42 @@
     {
       "from": "server/workspace.mjs",
       "type": "imports",
-      "to": "server/ai-sofia-local.mjs"
-    },
-    {
-      "from": "server/workspace.mjs",
-      "type": "imports",
       "to": "server/ai-spreadsheet-engine.mjs"
     },
     {
       "from": "server/workspace.mjs",
       "type": "imports",
+      "to": "server/catalog-batch-enricher.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/cg1-intent-pipeline.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
       "to": "server/crash-telemetry.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/lib/editorial-catalog-data.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/lib/store-pipeline-routes.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication-events.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication.mjs"
     },
     {
       "from": "server/workspace.mjs",
@@ -1005,6 +2880,11 @@
     {
       "from": "server/workspace.mjs",
       "type": "imports",
+      "to": "server/stores/orders-store.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
       "to": "server/supabase-storage-sync.mjs"
     },
     {
@@ -1020,12 +2900,37 @@
     {
       "from": "server/workspace.mjs",
       "type": "imports",
+      "to": "server/whatsapp/compute-d1-funnel.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/notify-order-stage.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/push-notification.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
+      "to": "shared/storefront-public-export.mjs"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "imports",
       "to": "shared/webview-scripts-signer.mjs"
     },
     {
       "from": "server/workspace.mjs",
       "type": "imports",
-      "to": "shared/whatsapp-webview-script.mjs"
+      "to": "shared/whatsapp-webview/index.mjs"
     },
     {
       "from": "server/workspace.mjs",
@@ -1056,6 +2961,16 @@
       "from": "server/workspace.mjs",
       "type": "serves",
       "to": "route:/api/access/validate"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
+      "to": "route:/api/account/delete"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
+      "to": "route:/api/account/reset"
     },
     {
       "from": "server/workspace.mjs",
@@ -1155,6 +3070,16 @@
     {
       "from": "server/workspace.mjs",
       "type": "serves",
+      "to": "route:/api/desktop/install.cmd"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
+      "to": "route:/api/desktop/install.ps1"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
       "to": "route:/api/desktop/release-policy"
     },
     {
@@ -1245,6 +3170,16 @@
     {
       "from": "server/workspace.mjs",
       "type": "serves",
+      "to": "route:/api/pipeline/studio"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
+      "to": "route:/api/pipeline/test-glm"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
       "to": "route:/api/profile"
     },
     {
@@ -1320,6 +3255,11 @@
     {
       "from": "server/workspace.mjs",
       "type": "serves",
+      "to": "route:/api/store-molde/media/upload"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
       "to": "route:/api/store-molde/onboarding-assist"
     },
     {
@@ -1375,6 +3315,11 @@
     {
       "from": "server/workspace.mjs",
       "type": "serves",
+      "to": "route:/api/telemetry/session-event"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "serves",
       "to": "route:/api/templates/save"
     },
     {
@@ -1425,11 +3370,6 @@
     {
       "from": "server/workspace.mjs",
       "type": "writes",
-      "to": "disk:orders.json"
-    },
-    {
-      "from": "server/workspace.mjs",
-      "type": "writes",
       "to": "disk:profile.json"
     },
     {
@@ -1446,6 +3386,11 @@
       "from": "server/workspace.mjs",
       "type": "writes",
       "to": "disk:templates.json"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_flows.json"
     },
     {
       "from": "server/workspace.mjs",
@@ -1470,17 +3415,17 @@
     {
       "from": "server/workspace.mjs",
       "type": "reads",
-      "to": "disk:orders.json"
-    },
-    {
-      "from": "server/workspace.mjs",
-      "type": "reads",
       "to": "disk:profile.json"
     },
     {
       "from": "server/workspace.mjs",
       "type": "reads",
       "to": "disk:store_metrics.json"
+    },
+    {
+      "from": "server/workspace.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1-published.json"
     },
     {
       "from": "server/workspace.mjs",
@@ -1510,6 +3455,11 @@
     {
       "from": "shared/formula-ir/atomic-grammar.mjs",
       "type": "imports",
+      "to": "shared/color-math.mjs"
+    },
+    {
+      "from": "shared/formula-ir/atomic-grammar.mjs",
+      "type": "imports",
       "to": "shared/formula-ir/visual-math-engine.mjs"
     },
     {
@@ -1518,9 +3468,94 @@
       "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
     },
     {
+      "from": "shared/formula-ir/composer-schema.mjs",
+      "type": "imports",
+      "to": "shared/color-math.mjs"
+    },
+    {
       "from": "shared/formula-ir/neutral-fallback-v9.mjs",
       "type": "imports",
       "to": "shared/formula-ir/composer-schema.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/audio-extract.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/audio-capture-hook.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/click-send.mjs",
+      "type": "writes",
+      "to": "ls:cg-wa-sent-jobs"
+    },
+    {
+      "from": "shared/whatsapp-webview/click-send.mjs",
+      "type": "reads",
+      "to": "ls:cg-wa-sent-jobs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/audio-capture-hook.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/audio-extract.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/check-media-preview.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/click-media-send.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/click-send.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/focus-composer.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/identity.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/image-extract.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/poll.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/send.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/index.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/settle-message.mjs"
+    },
+    {
+      "from": "shared/whatsapp-webview/poll.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/audio-capture-hook.mjs"
+    },
+    {
+      "from": "src/app/App.tsx",
+      "type": "imports",
+      "to": "src/app/PublicStorefrontRoute.tsx"
     },
     {
       "from": "src/app/App.tsx",
@@ -1595,12 +3630,12 @@
     {
       "from": "src/app/App.tsx",
       "type": "imports",
-      "to": "src/components/views/orders/index.ts"
+      "to": "src/components/views/settings/index.ts"
     },
     {
       "from": "src/app/App.tsx",
       "type": "imports",
-      "to": "src/components/views/settings/index.ts"
+      "to": "src/components/views/storefront/Cg1StorefrontEditorView.tsx"
     },
     {
       "from": "src/app/App.tsx",
@@ -1620,17 +3655,17 @@
     {
       "from": "src/app/App.tsx",
       "type": "imports",
-      "to": "src/components/views/studio/index.ts"
-    },
-    {
-      "from": "src/app/App.tsx",
-      "type": "imports",
       "to": "src/components/views/whatsapp/index.ts"
     },
     {
       "from": "src/app/App.tsx",
       "type": "imports",
       "to": "src/components/views/whatsapp/WhatsAppConnectionView.tsx"
+    },
+    {
+      "from": "src/app/App.tsx",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
     },
     {
       "from": "src/app/App.tsx",
@@ -1656,11 +3691,6 @@
       "from": "src/app/App.tsx",
       "type": "imports",
       "to": "src/hooks/useWebviewWhatsappResponder.ts"
-    },
-    {
-      "from": "src/app/App.tsx",
-      "type": "imports",
-      "to": "src/schemas/formula-v9.schema.ts"
     },
     {
       "from": "src/app/App.tsx",
@@ -1730,6 +3760,11 @@
     {
       "from": "src/app/App.tsx",
       "type": "emits",
+      "to": "event:companygen:cg1-state-refresh"
+    },
+    {
+      "from": "src/app/App.tsx",
+      "type": "emits",
       "to": "event:companygen:open-checkout"
     },
     {
@@ -1775,17 +3810,22 @@
     {
       "from": "src/app/App.tsx",
       "type": "listens",
+      "to": "event:companygen:profile-updated-remote"
+    },
+    {
+      "from": "src/app/App.tsx",
+      "type": "listens",
       "to": "event:companygen:support-readonly-changed"
+    },
+    {
+      "from": "src/app/App.tsx",
+      "type": "listens",
+      "to": "event:companygen:theme-change"
     },
     {
       "from": "src/app/App.tsx",
       "type": "writes",
       "to": "ls:cg_theme"
-    },
-    {
-      "from": "src/app/App.tsx",
-      "type": "writes",
-      "to": "ss:cg_ignition_opts_${payload.clientJobId}"
     },
     {
       "from": "src/app/App.tsx",
@@ -1803,9 +3843,59 @@
       "to": "ss:cg_validated_invite"
     },
     {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "shared/storefront-public-export.mjs"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/components/ui/index.ts"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/components/ui/ErrorBoundary.tsx"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/components/views/storefront/CustomerStorefrontView.tsx"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/schemas/formula-v9.schema.ts"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/schemas/profile.schema.ts"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/services/supabase-client.ts"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "imports",
+      "to": "src/utils/chunk-recovery.ts"
+    },
+    {
+      "from": "src/app/PublicStorefrontRoute.tsx",
+      "type": "fetches",
+      "to": "route:/api/public/store/${encodeURIComponent(lookupKey)}"
+    },
+    {
       "from": "src/components/auth/AuthFlowView.tsx",
       "type": "imports",
       "to": "src/components/auth/GuestClaimEmailModal.tsx"
+    },
+    {
+      "from": "src/components/auth/AuthFlowView.tsx",
+      "type": "imports",
+      "to": "src/components/legal/LegalDocumentsModal.tsx"
     },
     {
       "from": "src/components/auth/AuthFlowView.tsx",
@@ -1878,6 +3968,11 @@
       "to": "route:/api/access/claim-email"
     },
     {
+      "from": "src/components/legal/LegalDocumentsModal.tsx",
+      "type": "imports",
+      "to": "src/components/ui/index.ts"
+    },
+    {
       "from": "src/components/shell/CommandPaletteModal.tsx",
       "type": "imports",
       "to": "src/components/shell/Sidebar.tsx"
@@ -1906,6 +4001,26 @@
       "from": "src/components/shell/FloatingTopPill.tsx",
       "type": "imports",
       "to": "src/lib/utils.ts"
+    },
+    {
+      "from": "src/components/shell/FloatingTopPill.tsx",
+      "type": "imports",
+      "to": "src/utils/themeLogos.ts"
+    },
+    {
+      "from": "src/components/shell/FloatingTopPill.tsx",
+      "type": "emits",
+      "to": "event:companygen:store-action"
+    },
+    {
+      "from": "src/components/shell/FloatingTopPill.tsx",
+      "type": "emits",
+      "to": "event:companygen:wpp-open-panel"
+    },
+    {
+      "from": "src/components/shell/FloatingTopPill.tsx",
+      "type": "listens",
+      "to": "event:companygen:wpp-panel-state"
     },
     {
       "from": "src/components/shell/HighSaturationNotificationBar.tsx",
@@ -1963,6 +4078,21 @@
       "to": "src/lib/utils.ts"
     },
     {
+      "from": "src/components/ui/AsymptoticProgressBar.tsx",
+      "type": "imports",
+      "to": "src/hooks/useVisibilityAwareInterval.ts"
+    },
+    {
+      "from": "src/components/ui/AsymptoticProgressBar.tsx",
+      "type": "imports",
+      "to": "src/lib/utils.ts"
+    },
+    {
+      "from": "src/components/ui/BentoGrid.tsx",
+      "type": "imports",
+      "to": "src/lib/utils.ts"
+    },
+    {
       "from": "src/components/ui/CreditAlertCenterModal.tsx",
       "type": "imports",
       "to": "src/components/ui/ActionButton.tsx"
@@ -2005,12 +4135,27 @@
     {
       "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
       "type": "imports",
+      "to": "shared/global-ai-actions.mjs"
+    },
+    {
+      "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
+      "type": "imports",
+      "to": "src/components/ui/ToastProvider.tsx"
+    },
+    {
+      "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
+      "type": "imports",
       "to": "src/lib/utils.ts"
     },
     {
       "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
       "type": "imports",
       "to": "src/services/supabase-client.ts"
+    },
+    {
+      "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
+      "type": "imports",
+      "to": "src/utils/themeLogos.ts"
     },
     {
       "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
@@ -2025,7 +4170,17 @@
     {
       "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
       "type": "emits",
+      "to": "event:companygen:download-zip"
+    },
+    {
+      "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
+      "type": "emits",
       "to": "event:companygen:onboarding-fill"
+    },
+    {
+      "from": "src/components/ui/GlobalAiAssistantWidget.tsx",
+      "type": "emits",
+      "to": "event:companygen:wpp-open-modal"
     },
     {
       "from": "src/components/ui/HumanErrorCard.tsx",
@@ -2066,6 +4221,11 @@
       "from": "src/components/ui/SupportTicketModal.tsx",
       "type": "imports",
       "to": "src/services/supabase-client.ts"
+    },
+    {
+      "from": "src/components/ui/SupportTicketModal.tsx",
+      "type": "imports",
+      "to": "src/utils/crash-telemetry.ts"
     },
     {
       "from": "src/components/ui/SupportTicketModal.tsx",
@@ -2280,7 +4440,17 @@
     {
       "from": "src/components/views/checkout/CheckoutPlansView.tsx",
       "type": "imports",
+      "to": "src/components/legal/LegalDocumentsModal.tsx"
+    },
+    {
+      "from": "src/components/views/checkout/CheckoutPlansView.tsx",
+      "type": "imports",
       "to": "src/components/ui/ActionButton.tsx"
+    },
+    {
+      "from": "src/components/views/checkout/CheckoutPlansView.tsx",
+      "type": "imports",
+      "to": "src/components/ui/BentoGrid.tsx"
     },
     {
       "from": "src/components/views/checkout/CheckoutPlansView.tsx",
@@ -2290,12 +4460,12 @@
     {
       "from": "src/components/views/checkout/CheckoutPlansView.tsx",
       "type": "imports",
-      "to": "src/components/views/checkout/CreditDurationSimulator.tsx"
+      "to": "src/components/views/settings/RedeemCreditCodeCard.tsx"
     },
     {
       "from": "src/components/views/checkout/CheckoutPlansView.tsx",
       "type": "imports",
-      "to": "src/components/views/settings/RedeemCreditCodeCard.tsx"
+      "to": "src/schemas/checkout.schema.ts"
     },
     {
       "from": "src/components/views/checkout/CheckoutPlansView.tsx",
@@ -2330,7 +4500,7 @@
     {
       "from": "src/components/views/checkout/CreditDurationSimulator.tsx",
       "type": "imports",
-      "to": "src/components/views/checkout/CheckoutPlansView.tsx"
+      "to": "src/schemas/checkout.schema.ts"
     },
     {
       "from": "src/components/views/checkout/CreditDurationSimulator.tsx",
@@ -2350,12 +4520,27 @@
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
       "type": "imports",
+      "to": "src/components/views/onboarding/OnboardingMotionPrimitives.tsx"
+    },
+    {
+      "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
+      "type": "imports",
       "to": "src/components/views/onboarding/OnboardingSynthesisStage.tsx"
     },
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
       "type": "imports",
       "to": "src/components/views/onboarding/PreBuildPagesCartStep.tsx"
+    },
+    {
+      "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
+      "type": "imports",
+      "to": "src/components/views/onboarding/buildPipelineBrief.ts"
+    },
+    {
+      "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
+      "type": "imports",
+      "to": "src/components/views/onboarding/catalog-photo-upload.ts"
     },
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
@@ -2420,12 +4605,12 @@
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/analyze-brief"
+      "to": "route:/api/pipeline/onboarding-autofill"
     },
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/onboarding-assist"
+      "to": "route:/api/store-molde/analyze-brief"
     },
     {
       "from": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
@@ -2443,6 +4628,11 @@
       "to": "src/components/views/onboarding/onboarding-helpers.ts"
     },
     {
+      "from": "src/components/views/onboarding/OnboardingMotionPrimitives.tsx",
+      "type": "imports",
+      "to": "src/lib/utils.ts"
+    },
+    {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
       "type": "imports",
       "to": "src/components/ui/index.ts"
@@ -2450,12 +4640,17 @@
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
       "type": "imports",
-      "to": "src/lib/utils.ts"
+      "to": "src/components/ui/AsymptoticProgressBar.tsx"
     },
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
       "type": "imports",
-      "to": "src/schemas/formula-v9.schema.ts"
+      "to": "src/components/views/onboarding/OnboardingIgnitionView.tsx"
+    },
+    {
+      "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
+      "type": "imports",
+      "to": "src/lib/utils.ts"
     },
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
@@ -2475,37 +4670,47 @@
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/ensure-pack"
+      "to": "route:/api/pipeline/build-package"
     },
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/generate-full"
+      "to": "route:/api/workspace/cg1/publish"
     },
     {
       "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
-      "type": "fetches",
-      "to": "route:/api/store-molde/job/${encodeURIComponent(activeJobId)}"
+      "type": "emits",
+      "to": "event:companygen:cg1-state-refresh"
     },
     {
-      "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
-      "type": "writes",
-      "to": "ss:cg_ignition_opts_${nextJob}"
-    },
-    {
-      "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
-      "type": "reads",
-      "to": "ss:cg_ignition_opts_${activeJobId}"
-    },
-    {
-      "from": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
-      "type": "reads",
-      "to": "ss:cg_ignition_opts_${jobId}"
+      "from": "src/components/views/onboarding/PreBuildPagesCartStep.tsx",
+      "type": "imports",
+      "to": "src/components/views/onboarding/OnboardingMotionPrimitives.tsx"
     },
     {
       "from": "src/components/views/onboarding/PreBuildPagesCartStep.tsx",
       "type": "imports",
       "to": "src/lib/utils.ts"
+    },
+    {
+      "from": "src/components/views/onboarding/buildPipelineBrief.ts",
+      "type": "imports",
+      "to": "src/components/views/storefront/DynamicBriefQuestionsModal.tsx"
+    },
+    {
+      "from": "src/components/views/onboarding/buildPipelineBrief.ts",
+      "type": "imports",
+      "to": "src/schemas/profile.schema.ts"
+    },
+    {
+      "from": "src/components/views/onboarding/catalog-photo-upload.ts",
+      "type": "imports",
+      "to": "src/components/views/storefront/index.ts"
+    },
+    {
+      "from": "src/components/views/onboarding/catalog-photo-upload.ts",
+      "type": "imports",
+      "to": "src/components/views/storefront/storefront-utils.ts"
     },
     {
       "from": "src/components/views/onboarding/onboarding-helpers.ts",
@@ -2750,6 +4955,11 @@
     {
       "from": "src/components/views/settings/SettingsView.tsx",
       "type": "imports",
+      "to": "src/components/legal/LegalDocumentsModal.tsx"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "imports",
       "to": "src/components/ui/index.ts"
     },
     {
@@ -2766,6 +4976,11 @@
       "from": "src/components/views/settings/SettingsView.tsx",
       "type": "imports",
       "to": "src/components/views/storefront/storefront-utils.ts"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
     },
     {
       "from": "src/components/views/settings/SettingsView.tsx",
@@ -2805,7 +5020,27 @@
     {
       "from": "src/components/views/settings/SettingsView.tsx",
       "type": "imports",
+      "to": "src/utils/imageOptimize.ts"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "imports",
       "to": "src/utils/performance-mode.ts"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "imports",
+      "to": "src/utils/themeLogos.ts"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "fetches",
+      "to": "route:/api/account/delete"
+    },
+    {
+      "from": "src/components/views/settings/SettingsView.tsx",
+      "type": "fetches",
+      "to": "route:/api/account/reset"
     },
     {
       "from": "src/components/views/settings/SettingsView.tsx",
@@ -2893,6 +5128,56 @@
       "to": "src/components/ui/index.ts"
     },
     {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/components/ui/index.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/components/views/storefront/storefront-zip-builder.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/lib/utils.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/schemas/profile.schema.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/services/profile-service.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/services/supabase-client.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/utils/imageOptimize.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "imports",
+      "to": "src/utils/themeLogos.ts"
+    },
+    {
+      "from": "src/components/views/storefront/Cg1StorefrontEditorView.tsx",
+      "type": "fetches",
+      "to": "route:/api/pipeline/whatsapp-pack"
+    },
+    {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
       "type": "imports",
       "to": "shared/formula-ir/neutral-fallback-v9.mjs"
@@ -2915,17 +5200,17 @@
     {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
       "type": "imports",
-      "to": "src/components/views/storefront/StorefrontAiInspector.tsx"
-    },
-    {
-      "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
-      "type": "imports",
-      "to": "src/components/views/storefront/StorefrontPostGenWhatsappModal.tsx"
+      "to": "src/components/views/storefront/editorial-extra-pages.ts"
     },
     {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
       "type": "imports",
       "to": "src/components/views/storefront/storefront-utils.ts"
+    },
+    {
+      "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
     },
     {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
@@ -2959,6 +5244,16 @@
     },
     {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
+      "type": "imports",
+      "to": "src/utils/imageOptimize.ts"
+    },
+    {
+      "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
+      "type": "imports",
+      "to": "src/utils/themeLogos.ts"
+    },
+    {
+      "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
       "type": "fetches",
       "to": "route:/api/credits/balance"
     },
@@ -2969,13 +5264,18 @@
     },
     {
       "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
-      "type": "emits",
+      "type": "listens",
       "to": "event:companygen:credits-updated"
     },
     {
-      "from": "src/components/views/storefront/CustomerStorefrontView.tsx",
-      "type": "listens",
-      "to": "event:companygen:credits-updated"
+      "from": "src/components/views/storefront/DynamicBriefQuestionsModal.tsx",
+      "type": "imports",
+      "to": "shared/formula-ir/brief-questions.mjs"
+    },
+    {
+      "from": "src/components/views/storefront/DynamicBriefQuestionsModal.tsx",
+      "type": "imports",
+      "to": "src/components/ui/AsymptoticProgressBar.tsx"
     },
     {
       "from": "src/components/views/storefront/DynamicBriefQuestionsModal.tsx",
@@ -3025,12 +5325,27 @@
     {
       "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
       "type": "imports",
+      "to": "src/components/views/storefront/editorial-extra-pages.ts"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "imports",
       "to": "src/components/views/storefront/editorial-store-helpers.ts"
     },
     {
       "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
       "type": "imports",
+      "to": "src/components/views/storefront/storefront-utils.ts"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "imports",
       "to": "src/components/views/storefront/storefront-zip-builder.ts"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
     },
     {
       "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
@@ -3059,8 +5374,23 @@
     },
     {
       "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "imports",
+      "to": "src/utils/imageOptimize.ts"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
       "type": "fetches",
       "to": "route:/api/orders"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "listens",
+      "to": "event:companygen:download-zip"
+    },
+    {
+      "from": "src/components/views/storefront/EditorialStoreControlView.tsx",
+      "type": "listens",
+      "to": "event:companygen:store-action"
     },
     {
       "from": "src/components/views/storefront/FormulaTreeRenderer.tsx",
@@ -3170,6 +5500,11 @@
     {
       "from": "src/components/views/storefront/ReferenceComponentsPack.tsx",
       "type": "imports",
+      "to": "src/hooks/useVisibilityAwareInterval.ts"
+    },
+    {
+      "from": "src/components/views/storefront/ReferenceComponentsPack.tsx",
+      "type": "imports",
       "to": "src/schemas/profile.schema.ts"
     },
     {
@@ -3181,6 +5516,11 @@
       "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
       "type": "imports",
       "to": "src/components/ui/index.ts"
+    },
+    {
+      "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
+      "type": "imports",
+      "to": "src/components/ui/AsymptoticProgressBar.tsx"
     },
     {
       "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
@@ -3200,12 +5540,17 @@
     {
       "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/analyze-brief"
+      "to": "route:/api/pipeline/add-page"
     },
     {
       "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/create-page"
+      "to": "route:/api/store-molde/analyze-brief"
+    },
+    {
+      "from": "src/components/views/storefront/StorePagesExpansionModal.tsx",
+      "type": "emits",
+      "to": "event:companygen:cg1-state-refresh"
     },
     {
       "from": "src/components/views/storefront/StorefrontAiInspector.tsx",
@@ -3221,6 +5566,11 @@
       "from": "src/components/views/storefront/StorefrontAiInspector.tsx",
       "type": "imports",
       "to": "src/components/views/storefront/CampaignBlocksCatalog.ts"
+    },
+    {
+      "from": "src/components/views/storefront/StorefrontAiInspector.tsx",
+      "type": "imports",
+      "to": "src/components/views/storefront/inspector-dom-helpers.ts"
     },
     {
       "from": "src/components/views/storefront/StorefrontAiInspector.tsx",
@@ -3258,14 +5608,9 @@
       "to": "event:companygen:credits-updated"
     },
     {
-      "from": "src/components/views/storefront/StorefrontPostGenWhatsappModal.tsx",
+      "from": "src/components/views/storefront/UniversalCatalogXlsxModal.tsx",
       "type": "imports",
-      "to": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx"
-    },
-    {
-      "from": "src/components/views/storefront/StorefrontPostGenWhatsappModal.tsx",
-      "type": "imports",
-      "to": "src/schemas/profile.schema.ts"
+      "to": "src/hooks/useMultiSpreadsheetQueue.ts"
     },
     {
       "from": "src/components/views/storefront/UniversalCatalogXlsxModal.tsx",
@@ -3318,9 +5663,24 @@
       "to": "src/schemas/profile.schema.ts"
     },
     {
+      "from": "src/components/views/storefront/editorial-extra-pages.ts",
+      "type": "imports",
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
+    },
+    {
       "from": "src/components/views/storefront/editorial-store-helpers.ts",
       "type": "imports",
       "to": "src/schemas/profile.schema.ts"
+    },
+    {
+      "from": "src/components/views/storefront/inspector-dom-helpers.ts",
+      "type": "imports",
+      "to": "src/components/views/storefront/AtomicSectionRenderers.tsx"
+    },
+    {
+      "from": "src/components/views/storefront/inspector-dom-helpers.ts",
+      "type": "imports",
+      "to": "src/schemas/formula-v9.schema.ts"
     },
     {
       "from": "src/components/views/storefront/storefront-utils.ts",
@@ -3340,12 +5700,12 @@
     {
       "from": "src/components/views/storefront/storefront-zip-builder.ts",
       "type": "imports",
-      "to": "shared/formula-ir/composer-schema.mjs"
+      "to": "shared/storefront-public-export.mjs"
     },
     {
       "from": "src/components/views/storefront/storefront-zip-builder.ts",
       "type": "imports",
-      "to": "shared/formula-ir/neutral-fallback-v9.mjs"
+      "to": "src/hooks/useCgStorefrontCompiler.ts"
     },
     {
       "from": "src/components/views/storefront/storefront-zip-builder.ts",
@@ -3365,7 +5725,7 @@
     {
       "from": "src/components/views/storefront/storefront-zip-builder.ts",
       "type": "fetches",
-      "to": "route:/api/store-molde/state"
+      "to": "route:/api/workspace/cg1/state"
     },
     {
       "from": "src/components/views/studio/ArchetypeComposerView.tsx",
@@ -3440,7 +5800,7 @@
     {
       "from": "src/components/views/studio/ArchetypeComposerView.tsx",
       "type": "fetches",
-      "to": "route:/api/store-molde/create-page"
+      "to": "route:/api/pipeline/add-page"
     },
     {
       "from": "src/components/views/studio/ArchetypeComposerView.tsx",
@@ -3475,6 +5835,11 @@
     {
       "from": "src/components/views/studio/ArchetypeComposerView.tsx",
       "type": "emits",
+      "to": "event:companygen:cg1-state-refresh"
+    },
+    {
+      "from": "src/components/views/studio/ArchetypeComposerView.tsx",
+      "type": "emits",
       "to": "event:companygen:insufficient-credits"
     },
     {
@@ -3503,34 +5868,19 @@
       "to": "route:/api/whatsapp/api/sessao/reset"
     },
     {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
-      "type": "imports",
-      "to": "src/components/ui/index.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
-      "type": "imports",
-      "to": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx"
-    },
-    {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
-      "type": "imports",
-      "to": "src/schemas/profile.schema.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
+      "from": "src/components/views/whatsapp/LibraryPanel.tsx",
       "type": "imports",
       "to": "src/services/supabase-client.ts"
     },
     {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
+      "from": "src/components/views/whatsapp/LibraryPanel.tsx",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/templates"
+      "to": "route:/api/whatsapp/ai/message-flows"
     },
     {
-      "from": "src/components/views/whatsapp/QuickRepliesSection.tsx",
+      "from": "src/components/views/whatsapp/LibraryPanel.tsx",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/templates/${encodeURIComponent(item.id)}"
+      "to": "route:/api/whatsapp/ai/message-flows/action"
     },
     {
       "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
@@ -3550,7 +5900,7 @@
     {
       "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
       "type": "imports",
-      "to": "src/components/views/whatsapp/QuickRepliesSection.tsx"
+      "to": "src/components/views/whatsapp/LibraryPanel.tsx"
     },
     {
       "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
@@ -3624,8 +5974,23 @@
     },
     {
       "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
+      "type": "emits",
+      "to": "event:companygen:wpp-panel-state"
+    },
+    {
+      "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
       "type": "listens",
       "to": "event:companygen:credits-updated"
+    },
+    {
+      "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
+      "type": "listens",
+      "to": "event:companygen:wpp-open-modal"
+    },
+    {
+      "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
+      "type": "listens",
+      "to": "event:companygen:wpp-open-panel"
     },
     {
       "from": "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
@@ -3638,109 +6003,49 @@
       "to": "ls:companygen:sound_muted"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappFakeChatSimulator.tsx",
-      "type": "imports",
-      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
-      "type": "imports",
-      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
-      "type": "imports",
-      "to": "src/components/ui/index.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
-      "type": "imports",
-      "to": "src/components/views/whatsapp/WhatsappFakeChatSimulator.tsx"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
-      "type": "imports",
-      "to": "src/schemas/profile.schema.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "imports",
       "to": "src/services/supabase-client.ts"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/message-flows"
+      "to": "route:/api/workspace/cg1/compile"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/message-flows/action"
+      "to": "route:/api/workspace/cg1/delta"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "shared/formula-ir/spreadsheet-intelligence.mjs"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "src/components/ui/index.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "src/components/views/whatsapp/WhatsappFakeChatSimulator.tsx"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "src/schemas/profile.schema.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
-      "type": "imports",
-      "to": "src/services/supabase-client.ts"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/message-flows"
+      "to": "route:/api/workspace/cg1/generate-slot"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/message-flows/action"
+      "to": "route:/api/workspace/cg1/state"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "fetches",
-      "to": "route:/api/whatsapp/ai/message-flows/generate-more"
+      "to": "route:/api/workspace/cg1/upload-slot"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx",
-      "type": "imports",
-      "to": "src/hooks/useWebviewWhatsappResponder.ts"
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
+      "type": "emits",
+      "to": "event:companygen:cg1-state-refresh"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx",
-      "type": "imports",
-      "to": "src/services/supabase-client.ts"
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
+      "type": "emits",
+      "to": "event:companygen:profile-updated-remote"
     },
     {
-      "from": "src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx",
-      "type": "fetches",
-      "to": "route:/api/whatsapp/ai/runtime"
-    },
-    {
-      "from": "src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx",
+      "from": "src/hooks/useCgStorefrontCompiler.ts",
       "type": "listens",
-      "to": "event:companygen:wa-runtime-update"
+      "to": "event:companygen:cg1-state-refresh"
     },
     {
       "from": "src/hooks/useClientMaturity.ts",
@@ -3818,6 +6123,41 @@
       "to": "ls:${MUTE_STORAGE_PREFIX}${owner}"
     },
     {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "imports",
+      "to": "src/services/local-storage.ts"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "imports",
+      "to": "src/services/supabase-client.ts"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "imports",
+      "to": "src/utils/crash-telemetry.ts"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "fetches",
+      "to": "route:/api/workspace/catalog/enrich-batch"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "fetches",
+      "to": "route:/api/workspace/catalog/ingest"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "fetches",
+      "to": "route:/api/workspace/catalog/resolve-conflicts"
+    },
+    {
+      "from": "src/hooks/useMultiSpreadsheetQueue.ts",
+      "type": "fetches",
+      "to": "route:/api/workspace/catalog/undo"
+    },
+    {
       "from": "src/hooks/useNetworkAndDraftGuard.ts",
       "type": "listens",
       "to": "event:companygen:network-status"
@@ -3830,12 +6170,22 @@
     {
       "from": "src/hooks/useWebviewWhatsappResponder.ts",
       "type": "imports",
+      "to": "src/hooks/whatsapp-media/make-trace-step.ts"
+    },
+    {
+      "from": "src/hooks/useWebviewWhatsappResponder.ts",
+      "type": "imports",
       "to": "src/services/supabase-client.ts"
     },
     {
       "from": "src/hooks/useWebviewWhatsappResponder.ts",
       "type": "imports",
       "to": "src/utils/audio-alerts.ts"
+    },
+    {
+      "from": "src/hooks/useWebviewWhatsappResponder.ts",
+      "type": "fetches",
+      "to": "route:/api/whatsapp/ai/message-job"
     },
     {
       "from": "src/hooks/useWebviewWhatsappResponder.ts",
@@ -3851,6 +6201,11 @@
       "from": "src/hooks/useWebviewWhatsappResponder.ts",
       "type": "fetches",
       "to": "route:/api/whatsapp/ai/simulate-or-reply"
+    },
+    {
+      "from": "src/hooks/useWebviewWhatsappResponder.ts",
+      "type": "fetches",
+      "to": "route:/api/whatsapp/ai/trace-event"
     },
     {
       "from": "src/hooks/useWebviewWhatsappResponder.ts",
@@ -3921,16 +6276,6 @@
       "from": "src/schemas/formula-v9.schema.ts",
       "type": "imports",
       "to": "shared/formula-ir/composer-schema.mjs"
-    },
-    {
-      "from": "src/services/ai/whatsapp-purchase-detector.ts",
-      "type": "imports",
-      "to": "src/schemas/ai-whatsapp-intent.schema.ts"
-    },
-    {
-      "from": "src/services/ai/whatsapp-purchase-detector.ts",
-      "type": "imports",
-      "to": "src/schemas/profile.schema.ts"
     },
     {
       "from": "src/services/image-search.ts",
@@ -4088,14 +6433,29 @@
       "to": "src/schemas/formula-v9.schema.ts"
     },
     {
+      "from": "src/utils/logoColorExtractor.ts",
+      "type": "imports",
+      "to": "shared/color-math.mjs"
+    },
+    {
       "from": "src/utils/performance-mode.ts",
       "type": "emits",
       "to": "event:companygen:low-spec-change"
     },
     {
       "from": "src/utils/themeLogos.ts",
+      "type": "emits",
+      "to": "event:companygen:theme-change"
+    },
+    {
+      "from": "src/utils/themeLogos.ts",
       "type": "listens",
       "to": "event:companygen:theme-change"
+    },
+    {
+      "from": "src/utils/themeLogos.ts",
+      "type": "writes",
+      "to": "ls:cg_theme"
     },
     {
       "from": "src/utils/themeLogos.ts",
@@ -4113,6 +6473,21 @@
       "to": "disk:manifest.json"
     },
     {
+      "from": "tests/unit/architecture-invariants.test.mjs",
+      "type": "imports",
+      "to": "shared/xlsx/core.mjs"
+    },
+    {
+      "from": "tests/unit/cg1-and-session-xray.test.mjs",
+      "type": "imports",
+      "to": "server/crash-telemetry.mjs"
+    },
+    {
+      "from": "tests/unit/cg1-and-session-xray.test.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
       "from": "tests/unit/crash-telemetry.test.mjs",
       "type": "imports",
       "to": "server/crash-telemetry.mjs"
@@ -4121,6 +6496,16 @@
       "from": "tests/unit/crash-telemetry.test.mjs",
       "type": "imports",
       "to": "server/workspace.mjs"
+    },
+    {
+      "from": "tests/unit/global-ai-actions.test.mjs",
+      "type": "imports",
+      "to": "server/ai-global-agent.mjs"
+    },
+    {
+      "from": "tests/unit/global-ai-actions.test.mjs",
+      "type": "imports",
+      "to": "shared/global-ai-actions.mjs"
     },
     {
       "from": "tests/unit/mobile-alerts-and-downloads.test.mjs",
@@ -4143,14 +6528,214 @@
       "to": "server/media-sanitize.mjs"
     },
     {
+      "from": "tests/unit/onda2-multi-xlsx-enricher.test.mjs",
+      "type": "imports",
+      "to": "server/catalog-batch-enricher.mjs"
+    },
+    {
+      "from": "tests/unit/onda2-multi-xlsx-enricher.test.mjs",
+      "type": "imports",
+      "to": "server/stores/catalog-store.mjs"
+    },
+    {
+      "from": "tests/unit/onda2-multi-xlsx-enricher.test.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "tests/unit/onda2-multi-xlsx-enricher.test.mjs",
+      "type": "imports",
+      "to": "shared/xlsx/core.mjs"
+    },
+    {
+      "from": "tests/unit/onda3-cg1-carousel-proposal.test.mjs",
+      "type": "imports",
+      "to": "server/cg1-intent-pipeline.mjs"
+    },
+    {
+      "from": "tests/unit/onda3-cg1-carousel-proposal.test.mjs",
+      "type": "imports",
+      "to": "shared/formula-ir/brief-questions.mjs"
+    },
+    {
+      "from": "tests/unit/onda3-cg1-carousel-proposal.test.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
+      "from": "tests/unit/onda4-cg1-html-harness.test.mjs",
+      "type": "imports",
+      "to": "shared/color-math.mjs"
+    },
+    {
+      "from": "tests/unit/onda4-cg1-html-harness.test.mjs",
+      "type": "imports",
+      "to": "shared/schemas/cg1/validator.mjs"
+    },
+    {
       "from": "tests/unit/onda6-whatsapp-pix.test.mjs",
       "type": "imports",
-      "to": "server/ai-sofia-local.mjs"
+      "to": "server/whatsapp/core/index.mjs"
     },
     {
       "from": "tests/unit/onda6-whatsapp-pix.test.mjs",
       "type": "imports",
       "to": "server/workspace.mjs"
+    },
+    {
+      "from": "tests/unit/whatsapp-business-hours.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/is-supported-flow.mjs"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/stage-pack.mjs"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "writes",
+      "to": "disk:templates.json"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "writes",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "tests/unit/whatsapp-library-publication.test.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_templates_migrated.json"
+    },
+    {
+      "from": "tests/unit/wpp-audio-antiban.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-audio-antiban.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/synthesize-reply-audio.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-media-burst.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/build-vision-content.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-media-burst.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-media-burst.test.mjs",
+      "type": "imports",
+      "to": "shared/sofia/debounce-accumulator.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/lib/store-pipeline-routes.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication-events.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/lib/storefront-publication.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/public-storefront-loader.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/stage-pack.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "writes",
+      "to": "disk:profile.json"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "writes",
+      "to": "disk:storefront-cg1-published.json"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "writes",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1-published.json"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "reads",
+      "to": "disk:storefront-cg1.json"
+    },
+    {
+      "from": "tests/unit/wpp-service-and-live-publication.test.mjs",
+      "type": "reads",
+      "to": "disk:whatsapp_flows.json"
+    },
+    {
+      "from": "tests/unit/wpp-vitrine-fixes.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/core/index.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-vitrine-fixes.test.mjs",
+      "type": "imports",
+      "to": "server/whatsapp/media/config.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-vitrine-fixes.test.mjs",
+      "type": "imports",
+      "to": "shared/whatsapp-webview/index.mjs"
+    },
+    {
+      "from": "tests/unit/wpp-vitrine-fixes.test.mjs",
+      "type": "writes",
+      "to": "disk:profile.json"
+    },
+    {
+      "from": "tests/unit/wpp-vitrine-fixes.test.mjs",
+      "type": "reads",
+      "to": "disk:profile.json"
+    },
+    {
+      "from": "tests/unit/zip-public-cleanliness.test.mjs",
+      "type": "imports",
+      "to": "shared/storefront-public-export.mjs"
     }
   ],
   "coChangeCoupling": {}

@@ -1,0 +1,29 @@
+{
+  "fps": 60,
+  "anticipation_frames": [0, 10],
+  "transition_in_frames": 12,
+  "transition_out_frames": 8,
+  "action_frames": [12, 30],
+  "settle_frames": [30, 40],
+  "ratio_anticipation_action": "1:3",
+  "easings": {
+    "entry": "Out",
+    "exit": "In",
+    "action": "InOut",
+    "emphasis": "backOut"
+  },
+  "spring": {
+    "stiffness": 170,
+    "damping": 26
+  },
+  "min_readable_frames": 5,
+  "min_hold_frames": 10,
+  "max_takes_per_scene": 3,
+  "required_filmable_per_step": {
+    "1": ["count-up", "chip-fill", "drag-reorder-top5"],
+    "2": ["segmented-pill", "slider-number", "stepper-pulse", "toggle-flip"],
+    "3": ["toggle-flip"],
+    "4": ["card-select", "segmented-pill", "toggle-flip"],
+    "5": ["count-up", "check-draw"]
+  }
+}

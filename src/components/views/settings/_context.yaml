@@ -1,0 +1,14 @@
+container: src/components/views/settings
+domain: access
+purpose: "Configuracoes da conta, backup/export do workspace e resgate de codigos de credito."
+owns_state:
+  - ls:companygen_active_session_v1
+entrypoints:
+  SettingsView.tsx: "Preferencias da loja, export/import de configuracao e controles da sessao"
+  RedeemCreditCodeCard.tsx: "Formulario de resgate de codigo promocional / credito conectado a server/access-and-checkout.mjs"
+  index.ts: "Barrel export da view settings"
+invariants:
+  - "JSX deve manter balanco estrito de containers e feedback visual claro para codigos invalidos"
+verify:
+  - "npm run typecheck"
+  - "npm run build"

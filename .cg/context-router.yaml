@@ -1,0 +1,99 @@
+version: "1.0"
+router_rule: "Classifique o pedido em 1..N task_types, leia primeiro SOMENTE os primary_contexts e shared_contracts listados, ignore ignore_files e rode verify_after ao terminar."
+
+task_types:
+  create_or_edit_storefront_section:
+    triggers: ["vitrine", "secao", "hero", "card de produto", "sacola", "layout da loja", "inspetor", "catalogo"]
+    primary_contexts:
+      - src/components/views/storefront/_context.yaml
+      - server/stores/_context.yaml
+    shared_contracts:
+      - shared/formula-ir/_context.yaml
+      - shared/schemas/cg1/_context.yaml
+      - prompts/cg1/_context.yaml
+    ignore_files:
+      - server/ai-sofia-local.mjs
+      - src/components/views/admin/AdminConsoleView.tsx
+    verify_after:
+      - npm run typecheck
+      - node scripts/agent-ops.mjs verify
+      - npm run build
+
+  ai_page_generator_and_brief:
+    triggers: ["gerador de paginas", "ficha", "perguntas", "glm", "dyad", "onboarding", "prompt", "dossie"]
+    primary_contexts:
+      - src/components/views/onboarding/_context.yaml
+      - src/components/views/storefront/_context.yaml
+    shared_contracts:
+      - shared/formula-ir/_context.yaml
+      - shared/schemas/cg1/_context.yaml
+      - prompts/cg1/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - node --test tests/unit/onda4-storefront-editor.test.mjs
+
+  whatsapp_sofia_or_flows:
+    triggers: ["whatsapp", "sofia", "gatilho", "webview", "audio", "fila humana", "anti-ban"]
+    primary_contexts:
+      - src/components/views/whatsapp/_context.yaml
+      - src/hooks/_context.yaml
+      - server/stores/_context.yaml
+    ignore_files:
+      - src/components/views/storefront/ReferenceComponentsPack.tsx
+    verify_after:
+      - npm run typecheck
+      - node --test tests/unit/onda3-onboarding-pack.test.mjs
+
+  orders_kanban_and_crm:
+    triggers: ["pedido", "kanban", "venda manual", "crm", "dre", "status pedido", "orders.json"]
+    primary_contexts:
+      - src/components/views/orders/_context.yaml
+      - server/stores/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - node --test tests/unit/onda5-orders-global-ai.test.mjs
+
+  spreadsheets_xlsx_import_export:
+    triggers: ["planilha", "xlsx", "csv", "xls", "importar pedidos", "importar catalogo"]
+    primary_contexts:
+      - shared/xlsx/_context.yaml
+      - src/components/views/orders/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - npm run build
+
+  auth_credits_and_checkout:
+    triggers: ["login", "codigo de acesso", "credito", "kiwify", "checkout", "planos", "backup", "ajustes"]
+    primary_contexts:
+      - src/components/views/checkout/_context.yaml
+      - src/components/views/settings/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - npm run build
+
+  ui_minimalist_or_low_spec_perf:
+    triggers: ["minimalista", "visual", "sombra", "gradiente", "pc fraco", "performance", "shell", "drawer", "modal"]
+    primary_contexts:
+      - src/components/ui/_context.yaml
+      - src/components/shell/_context.yaml
+      - src/hooks/_context.yaml
+    verify_after:
+      - node scripts/agent-ops.mjs verify
+      - npm run build
+
+  admin_console_and_telemetry:
+    triggers: ["admin", "ban", "qr batch", "crash", "telemetria", "fleet"]
+    primary_contexts:
+      - src/components/views/admin/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - node --test tests/fila07-admin-kiwify-fleet-ci.test.mjs
+
+  app_routing_and_maturity:
+    triggers: ["rota", "app.tsx", "estado_0", "estado_4", "maturidade", "bootstrap", "sessao"]
+    primary_contexts:
+      - src/app/_context.yaml
+      - src/hooks/_context.yaml
+    verify_after:
+      - npm run typecheck
+      - npm run build

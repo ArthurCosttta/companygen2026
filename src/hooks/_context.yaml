@@ -1,0 +1,20 @@
+container: src/hooks
+domain: core
+purpose: "Hooks de ciclo de vida, maturidade progressiva, auto-save/offline queue, timers conscientes de visibilidade, undo e ponte WebView WhatsApp."
+owns_state:
+  - ls:companygen_offline_queue_v1
+entrypoints:
+  useClientMaturity.ts: "Deriva estado ESTADO_0..ESTADO_4 do progresso do lojista para liberacao gradual de modulos"
+  useConnectionPhase.ts: "FSM unica do status da ponte WhatsApp (unpaired, syncing, qr_ready, paired, offline, reconnecting)"
+  useVisibilityAwareInterval.ts: "Hook padrao para polling: pausa automaticamente quando document.hidden === true (PC fraco / economia CPU)"
+  useDraftAutoSave.ts: "Auto-save debounced com flush em beforeunload/visibilitychange"
+  useNetworkAndDraftGuard.ts: "Monitora online/offline e fila de mutacoes offline para retry"
+  useFormulaUndoHistory.ts: "Historico Ctrl+Z / Ctrl+Y do editor Formula-IR"
+  useHighSaturationNotifications.ts: "Sinais D1 (vermelho escalacao / verde venda) para HighSaturationNotificationBar"
+  useWebviewWhatsappResponder.ts: "Ponte Electron/WebView para responder mensagens sem reabrir socket"
+  useMultiSpreadsheetQueue.ts: "Fila multi-planilha (1..5), resolução de conflitos, undo snapshot e análise 100% SKUs"
+invariants:
+  - "Todo novo polling em UI deve usar useVisibilityAwareInterval em vez de setInterval cru"
+verify:
+  - "npm run typecheck"
+  - "npm run build"

@@ -659,18 +659,15 @@ test('STLC: Contrato das 10 Mutacoes + Recalculo Server-Side de Pedidos (/api/or
     assert.equal(r2.projections.storePublic.business.name, 'Outlet Ômega');
     assert.equal(r2.projections.bot.configLoja.nomeLoja, 'Outlet Ômega');
     assert.equal(r2.projections.bot.configuracoesPatch.nomeEmpresa, 'Outlet Ômega');
-    assert.ok(r2.projections.bot.templates.items.some(m => m.id === 'WA-001' && m.body.includes('Outlet Ômega')), 'WA-001 deve conter Outlet Ômega');
-    assert.ok(r2.projections.bot.templates.items.some(m => m.id === 'WA-019' && m.body.includes('Outlet Ômega')), 'WA-019 deve conter Outlet Ômega');
+    assert.equal(r2.projections.bot.templates, undefined, 'projeção não deve gerar mensagens genéricas');
     assert.equal(r2.projections.bot.skus[0].nome, 'Tênis Runner Pro');
 
     // Verifica gravação atômica real em disco para o bot.js consumir
     const userDir = path.join(root, a);
     const diskConfigLoja = JSON.parse(await readFile(path.join(userDir, 'config_loja.json'), 'utf8'));
-    const diskTemplates = JSON.parse(await readFile(path.join(userDir, 'templates.json'), 'utf8'));
     const diskSkus = JSON.parse(await readFile(path.join(userDir, 'skus.json'), 'utf8'));
     assert.equal(diskConfigLoja.nomeLoja, 'Outlet Ômega');
     assert.equal(diskConfigLoja.sourceRevision, 2);
-    assert.ok(diskTemplates.items.some(m => m.id === 'WA-019' && m.body.includes('Outlet Ômega')));
     assert.equal(diskSkus[0].sku, 'ALF-10');
 
     // Testa /api/orders ignorando preço adulterado enviado pelo cliente (R$ 0,01) e recalculando via catálogo (R$ 250,00 x 2 + R$ 15,00 frete = R$ 515,00)

@@ -125,6 +125,7 @@ export function SafeCatalogImage({
       alt={alt}
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
       onError={() => setBroken(true)}
       onLoad={(e) => {
         if (e.currentTarget.naturalWidth === 0) setBroken(true);

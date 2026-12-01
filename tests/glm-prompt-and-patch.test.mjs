@@ -11,7 +11,6 @@ import {
   normalizeDisplayTitle,
 } from '../server/glm-architect-prompt.mjs';
 import { runDesignCritic } from '../server/design-critic.mjs';
-import { applyArtDirectionBibleToPrompt } from '../server/runpod-media.mjs';
 import { createWorkspaceApi } from '../server/workspace.mjs';
 import { renderMoldeHtmlPage } from '../server/molde-html-emitter.mjs';
 
@@ -128,14 +127,6 @@ test('C35, C36, C37 & C40: Ordenação Goal-Driven (3 serviços vs 15 produtos),
   assert.equal(retailTypes[1], 'HighlightsGrid');
   assert.equal(retailTypes[2], 'ComplementaryBundles');
   assert.equal(retailTypes[3], 'CatalogGrid');
-
-  // RunPod Scene Continuity
-  const enrichedPrompt = applyArtDirectionBibleToPrompt(
-    'Product bottle on table',
-    retailDoc.artDirectionBible,
-  );
-  assert.match(enrichedPrompt, /\[Art Direction Bible/);
-  assert.match(enrichedPrompt, /Lighting:/);
 
   // BUG-F04-09: Design Critic nunca reclama de frete quando shipping.fixedFeeCents já está configurado
   const tipsWithShipping = runDesignCritic(retail15Profile, retailDoc);

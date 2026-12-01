@@ -13,9 +13,14 @@ import {
   buildWebviewIdentityScript,
   buildWebviewImageExtractScript,
   buildWebviewPollScript,
+  buildWebviewSettleMessageScript,
+  buildWebviewAudioCaptureHookScript,
   buildWebviewSendScript,
-} from '../shared/whatsapp-webview-script.mjs';
+} from '../shared/whatsapp-webview/index.mjs';
 import { verifyWebviewScriptsPayload } from '../shared/webview-scripts-signer.mjs';
+import { describeWhatsappImage } from '../server/whatsapp/media/describe-image.mjs';
+import { transcribeWhatsappAudio } from '../server/whatsapp/media/transcribe-audio.mjs';
+import { prewarmLocalSttAndVision } from '../server/whatsapp/media/prewarm-local-whisper.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_CLOUD_APP_URL = 'https://companygen-app.web.app/';
@@ -155,6 +160,11 @@ async function ensureServer() {
         PORT: String(port),
         HOST: '127.0.0.1',
         COMPANYGEN_STATIC_ROOT: resolved.distDir,
+        ...(process.env.CG_PERSISTENCE
+          ? { CG_PERSISTENCE: process.env.CG_PERSISTENCE }
+          : process.env.COMPANYGEN_LOCAL_ONLY === '1' || isLoopbackAppUrl(appUrl)
+            ? { CG_PERSISTENCE: 'local' }
+            : {}),
       },
     });
   } else {
@@ -188,6 +198,9 @@ function configureWhatsappContents(contents) {
   // Nunca vazar audio dos chats/audios dos clientes nos alto-falantes do lojista
   try { contents.setAudioMuted(true); } catch {}
   try { contents.setBackgroundThrottling?.(true); } catch {}
+  contents.on('did-finish-load', () => {
+    void contents.executeJavaScript(buildWebviewAudioCaptureHookScript(), true).catch(() => {});
+  });
   contents.setWindowOpenHandler(({ url }) => {
     if (/^https:\/\//i.test(url)) void shell.openExternal(url);
     return { action: 'deny' };
@@ -315,12 +328,15 @@ function resolveSafeMediaUrl(rawUrl = '') {
     return { type: 'data', url: trimmed };
   }
   const appOrigin = new URL(appUrl).origin;
-  if (trimmed.startsWith('/media/')) {
+  if (trimmed.startsWith('/media/') || trimmed.startsWith('/api/store-molde/')) {
     return { type: 'http', url: `${appOrigin}${trimmed}` };
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.origin === appOrigin && parsed.pathname.startsWith('/media/')) {
+    if (
+      parsed.origin === appOrigin &&
+      (parsed.pathname.startsWith('/media/') || parsed.pathname.startsWith('/api/store-molde/'))
+    ) {
       return { type: 'http', url: parsed.toString() };
     }
     if (parsed.protocol === 'https:' && !isPrivateOrBlockedHost(parsed.hostname)) {
@@ -553,6 +569,7 @@ async function sendEmbeddedWhatsappReply(payload) {
   const partsToSend = rawParts.length >= 2 ? rawParts : [text];
   const mediaItems = Array.isArray(payload?.mediaItems) ? payload.mediaItems : [];
   const typingDurationMs = Math.max(0, Math.min(45000, Number(payload?.typingDurationMs) || 0));
+  const fastReply = payload?.fastReply === true;
   const replyJobId = String(payload?.replyJobId || '');
   if (!partsToSend[0]?.trim()) return { ok: false, error: 'Resposta vazia.' };
   if (replyJobId && sentReplyJobs.has(replyJobId)) {
@@ -579,13 +596,13 @@ async function sendEmbeddedWhatsappReply(payload) {
 
   async function dispatchBubble(bubbleText, bubbleJobId, bubbleTypingMs) {
     let result = await guest.executeJavaScript(
-      buildWebviewSendScript({ chatTitle, text: bubbleText, typingDurationMs: bubbleTypingMs, replyJobId: bubbleJobId, preferNativeHumanTyping: true }),
+      buildWebviewSendScript({ chatTitle, text: bubbleText, typingDurationMs: bubbleTypingMs, replyJobId: bubbleJobId, preferNativeHumanTyping: !fastReply }),
       true,
     );
     if (result?.switchedChat) {
       await new Promise(resolve => setTimeout(resolve, 500));
       result = await guest.executeJavaScript(
-        buildWebviewSendScript({ chatTitle, text: bubbleText, typingDurationMs: bubbleTypingMs, replyJobId: bubbleJobId, preferNativeHumanTyping: true }),
+        buildWebviewSendScript({ chatTitle, text: bubbleText, typingDurationMs: bubbleTypingMs, replyJobId: bubbleJobId, preferNativeHumanTyping: !fastReply }),
         true,
       );
     }
@@ -611,11 +628,8 @@ async function sendEmbeddedWhatsappReply(payload) {
         await new Promise(resolve => setTimeout(resolve, 150));
       }
 
-      const alreadyHasDraft = Boolean(
-        composerState?.text &&
-        composerState.text.length >= Math.min(16, bubbleText.trim().length) &&
-        composerState.text.slice(0, 20).toLowerCase() === bubbleText.trim().slice(0, 20).toLowerCase(),
-      );
+      const comparable = (value) => String(value || '').replace(/\s+/g, ' ').trim();
+      const alreadyHasDraft = Boolean(composerState?.text && comparable(composerState.text) === comparable(bubbleText));
 
       if (!alreadyHasDraft) {
         if (composerState?.text) {
@@ -625,15 +639,19 @@ async function sendEmbeddedWhatsappReply(payload) {
           guest.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' });
           await new Promise(resolve => setTimeout(resolve, 80));
         }
-        await typeTextHumanLike(guest, bubbleText, { onProgress: emitProgress });
-        const expectedPrefix = String(bubbleText || '').trim().slice(0, 5);
-        if (expectedPrefix) {
+        if (fastReply) {
+          await guest.insertText(bubbleText);
+          emitProgress({ typedChars: splitGraphemes(bubbleText).length, totalChars: splitGraphemes(bubbleText).length });
+        } else {
+          await typeTextHumanLike(guest, bubbleText, { onProgress: emitProgress });
+        }
+        if (bubbleText.trim()) {
           const typedNow = await guest.executeJavaScript(`(() => {
             const footer = document.querySelector('#main footer') || document;
             const c = footer.querySelector('div[contenteditable="true"][data-lexical-editor="true"], [role="textbox"][contenteditable="true"], div[contenteditable="true"]');
             return String(c?.innerText || c?.textContent || '').trim();
           })()`, true).catch(() => '');
-          if (typedNow && !typedNow.startsWith(expectedPrefix)) {
+          if (comparable(typedNow) !== comparable(bubbleText)) {
             guest.sendInputEvent({ type: 'keyDown', keyCode: 'A', modifiers: ['control'] });
             guest.sendInputEvent({ type: 'keyUp', keyCode: 'A', modifiers: ['control'] });
             guest.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' });
@@ -646,28 +664,20 @@ async function sendEmbeddedWhatsappReply(payload) {
       }
 
       for (let attempt = 0; attempt < 6; attempt += 1) {
-        result = await guest.executeJavaScript(buildWebviewClickSendScript(bubbleJobId), true);
+        result = await guest.executeJavaScript(buildWebviewClickSendScript(bubbleJobId, bubbleText), true);
         if (result?.ok) break;
+        if (result?.uncertain) break;
+        if (result?.error === 'composer_text_mismatch') break;
         await new Promise(resolve => setTimeout(resolve, 120));
-      }
-      if (!result?.ok && (result?.hasComposerText || alreadyHasDraft)) {
-        guest.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-        guest.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-        await new Promise(resolve => setTimeout(resolve, 160));
-        result = { ok: true, method: 'native_return_key' };
       }
     } else if (result?.composerAlreadyHasText) {
       guest.focus();
       for (let attempt = 0; attempt < 4; attempt += 1) {
-        result = await guest.executeJavaScript(buildWebviewClickSendScript(bubbleJobId), true);
+        result = await guest.executeJavaScript(buildWebviewClickSendScript(bubbleJobId, bubbleText), true);
         if (result?.ok) break;
+        if (result?.uncertain) break;
+        if (result?.error === 'composer_text_mismatch') break;
         await new Promise(resolve => setTimeout(resolve, 120));
-      }
-      if (!result?.ok) {
-        guest.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
-        guest.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
-        await new Promise(resolve => setTimeout(resolve, 160));
-        result = { ok: true, method: 'native_return_key' };
       }
     }
     return result;
@@ -689,6 +699,9 @@ async function sendEmbeddedWhatsappReply(payload) {
     if (finalResult?.ok && mediaItems.length > 0) {
       await new Promise(resolve => setTimeout(resolve, randomDelayMs(550, 950)));
       const mediaSentCount = await sendEmbeddedWhatsappMediaItems(guest, mediaItems);
+      if (mediaSentCount < mediaItems.length) {
+        return { ok: false, uncertain: true, error: 'media_delivery_unconfirmed', mediaSentCount };
+      }
       return { ...finalResult, mediaSentCount };
     }
     return finalResult || { ok: false, error: 'Sem resposta do WebView.' };
@@ -971,8 +984,38 @@ app.on('web-contents-created', (_event, contents) => {
 ipcMain.handle('companygen:open-whatsapp', () => shell.openExternal('https://web.whatsapp.com/'));
 ipcMain.handle('companygen:whatsapp-identity', () => readEmbeddedWhatsappIdentity());
 ipcMain.handle('companygen:whatsapp-poll-inbox', () => pollEmbeddedWhatsappInbox());
+ipcMain.handle('companygen:whatsapp-settle-message', async (_event, payload) => {
+  const guest = getWhatsappWebviews()[0];
+  if (!guest) return { ok: false, reason: 'no_webview' };
+  return guest.executeJavaScript(buildWebviewSettleMessageScript(payload), true)
+    .catch(() => ({ ok: false, reason: 'settle_failed' }));
+});
 ipcMain.handle('companygen:whatsapp-extract-audio', (_event, payload) => extractEmbeddedWhatsappAudio(payload));
 ipcMain.handle('companygen:whatsapp-extract-image', (_event, payload) => extractEmbeddedWhatsappImage(payload));
+ipcMain.handle('companygen:transcribe-local-audio', async (_event, payload) => {
+  try {
+    return await transcribeWhatsappAudio({
+      audioBase64: String(payload?.audioBase64 || ''),
+      mimeType: String(payload?.mimeType || 'audio/ogg'),
+      durationSeconds: Number(payload?.durationSeconds || 0),
+      allowLocalWhisper: true,
+    });
+  } catch (err) {
+    return { ok: false, reason: err?.message || 'local_stt_error', transcript: '' };
+  }
+});
+ipcMain.handle('companygen:describe-local-image', async (_event, payload) => {
+  try {
+    return await describeWhatsappImage({
+      imageBase64: String(payload?.imageBase64 || ''),
+      question: String(payload?.question || ''),
+      timeoutMs: 45000,
+      allowLocalVision: true,
+    });
+  } catch (err) {
+    return { ok: false, reason: err?.message || 'local_vision_error', description: '' };
+  }
+});
 ipcMain.handle('companygen:whatsapp-send-reply', (_event, payload) => sendEmbeddedWhatsappReply(payload));
 ipcMain.handle('companygen:whatsapp-repair', () => repairEmbeddedWhatsappWebview());
 ipcMain.handle('companygen:whatsapp-logout', () => logoutEmbeddedWhatsappWebview());
@@ -1052,6 +1095,7 @@ if (hasSingleInstanceLock) {
     await ensureServer();
     ensureTray();
     createWindow();
+    void prewarmLocalSttAndVision();
     void refreshRemoteWebviewScripts();
     void setupSilentAutoUpdater();
     app.on('activate', () => {

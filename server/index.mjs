@@ -5,8 +5,9 @@ import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createGzip } from 'node:zlib';
 import { createWorkspaceApi } from './workspace.mjs';
+import { assertDeepSeekOnlyConfiguration } from './lib/prompt-registry.mjs';
 
-// Carrega .env local automaticamente (garante GLM_API_KEY e RunPod ao iniciar via Desktop/.bat)
+// Carrega a configuração local antes de validar o único provedor permitido.
 try {
   const envPath = fileURLToPath(new URL('../.env', import.meta.url));
   if (existsSync(envPath)) {
@@ -24,6 +25,8 @@ try {
   }
 } catch {}
 
+assertDeepSeekOnlyConfiguration();
+
 const root = process.env.COMPANYGEN_STATIC_ROOT
   ? path.resolve(process.env.COMPANYGEN_STATIC_ROOT)
   : fileURLToPath(new URL('../dist/', import.meta.url));
@@ -40,18 +43,26 @@ const server = http.createServer((req, res) => {
     let pathname;
     try { pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname); } catch { res.writeHead(400).end(); return; }
     if (pathname.startsWith('/api/') || /(?:^|\/)\.(?!well-known\/)/i.test(pathname)) { res.writeHead(404).end(); return; }
+    const subAssetMatch = /^\/(?:l|loja)\/(?:[^/]+\/)?((?:assets|brand)\/.+|favicon\.ico|manifest\.webmanifest)$/i.exec(pathname);
+    if (subAssetMatch?.[1]) pathname = `/${subAssetMatch[1]}`;
     let file = path.resolve(root, '.' + pathname);
     if (!file.startsWith(path.resolve(root) + path.sep) && file !== path.resolve(root)) {
       res.writeHead(404).end(); return;
     }
+    let fileStat;
     try {
-      if ((await stat(file)).isDirectory()) file = path.join(file, 'index.html');
-      await stat(file);
+      fileStat = await stat(file);
+      if (fileStat.isDirectory()) {
+        file = path.join(file, 'index.html');
+        fileStat = await stat(file);
+      }
     } catch {
       if (path.extname(pathname)) { res.writeHead(404).end(); return; }
       file = path.join(root, 'index.html');
+      try { fileStat = await stat(file); } catch { res.writeHead(404).end(); return; }
     }
     const ext = path.extname(file).toLowerCase();
+    const etag = `W/"${fileStat.size}-${Math.floor(fileStat.mtimeMs)}"`;
     const acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
     const compressible = ext === '.html' || ext === '.js' || ext === '.css' || ext === '.json' || ext === '.svg';
     const isHashedAsset = pathname.startsWith('/assets/') && !file.endsWith('.html');
@@ -61,6 +72,7 @@ const server = http.createServer((req, res) => {
       'X-Frame-Options': 'DENY',
       'Content-Security-Policy': "frame-ancestors 'none'",
       'Referrer-Policy': 'same-origin',
+      'ETag': etag,
       'Cache-Control': file.endsWith('.html')
         ? 'no-cache'
         : isHashedAsset
@@ -68,6 +80,10 @@ const server = http.createServer((req, res) => {
           : 'public, max-age=3600',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     };
+    if (String(req.headers['if-none-match'] || '').trim() === etag) {
+      res.writeHead(304, headers).end();
+      return;
+    }
     if (acceptsGzip && compressible) {
       headers['Content-Encoding'] = 'gzip';
       headers['Vary'] = 'Accept-Encoding';

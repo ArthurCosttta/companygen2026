@@ -3,7 +3,7 @@ import {
   detectPromptInjection,
   extractItemsFromWhatsappText,
   verifyFinancialOutput,
-} from '../server/ai-sofia-local.mjs';
+} from '../server/whatsapp/core/index.mjs';
 import { buildNeutralFallbackV9Document } from '../shared/formula-ir/neutral-fallback-v9.mjs';
 
 const cases = [];

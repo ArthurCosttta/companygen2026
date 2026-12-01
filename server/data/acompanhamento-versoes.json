@@ -1,0 +1,541 @@
+[
+  {
+    "id": "v19",
+    "titulo": "v19 — Onboarding Bento Inteligente (Sem Perguntas de Design + Dossiê Rico p/ IA)",
+    "nicho": "Onboarding Multi-Nicho (Estética · Fornecedor · Pet Shop)",
+    "data": "2026-11-29 15:18",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Removida qualquer pergunta de design/nível visual do onboarding. Layout em Bento Grid explicando em tempo real por que a IA (GLM/DeepSeek) precisa daquele dado e onde ele entra na página, capturando fotos, papel no funil (isca vs margem), objeção real, equipe nominal, SLA e roteiro do WhatsApp até o Dossiê JSON final.",
+    "onboardingMock": {
+      "tipoNegocio": "CompanyGen Studio",
+      "empresa": "Todas as 6 Telas do Onboarding v19",
+      "htmlUrl": "/acompanhamento/html/onboarding-v19.html",
+      "printUrl": "/acompanhamento/print/v19-onboarding/01-midia-prova.png",
+      "perguntas": [
+        { "q": "1. Mídia, Fotos & Registro", "r": "/acompanhamento/print/v19-onboarding/01-midia-prova.png" },
+        { "q": "2. Oferta, Isca vs Margem", "r": "/acompanhamento/print/v19-onboarding/02-oferta-funil.png" },
+        { "q": "3. Dor Urgente & Quebra de Objeção", "r": "/acompanhamento/print/v19-onboarding/03-dor-objecao.png" },
+        { "q": "4. Equipe Nominal & SLA", "r": "/acompanhamento/print/v19-onboarding/04-equipe-sla.png" },
+        { "q": "5. Condições & Roteiro WhatsApp", "r": "/acompanhamento/print/v19-onboarding/05-whatsapp-logistica.png" },
+        { "q": "6. Dossiê Estruturado (GLM/DeepSeek)", "r": "/acompanhamento/print/v19-onboarding/06-dossie-ia.png" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/onboarding-v19.html",
+    "verbete": {
+      "titulo": "Verbete v19 — Todas as Perguntas e Riqueza do Novo Onboarding",
+      "subtitulo": "Bento Grid com contexto lateral ('Por que a IA precisa disso' + 'Onde entra na página') e 6 telas completas.",
+      "blocos": [
+        {
+          "titulo": "1. Mídia & Prova Real (Fotos + Registro + SLA)",
+          "paragrafo": "Captura fotos reais do espaço/equipe, registro profissional (CRBM/CNPJ/CRMV) e SLA de resposta sem perguntar nada sobre design.",
+          "imagem": "/acompanhamento/print/v19-onboarding/01-midia-prova.png",
+          "legenda": "Etapa 1 — Upload + Registro + Bento lateral explicativo"
+        },
+        {
+          "titulo": "2. Oferta, Isca vs Alta Margem + Dor & Objeção Real",
+          "paragrafo": "Extrai não só preços, mas qual serviço é a porta de entrada vs alta margem, e qual medo real trava o cliente do nicho.",
+          "imagem": "/acompanhamento/print/v19-onboarding/03-dor-objecao.png",
+          "legenda": "Etapa 3 — Dor e objeção personalizada por nicho"
+        },
+        {
+          "titulo": "3. Equipe Nominal + Condições + Dossiê JSON para GLM/DeepSeek",
+          "paragrafo": "Ao concluir, exibe o JSON estruturado exato com fotos, oferta, objeção, equipe e regras do WhatsApp pronto para o gerador.",
+          "imagem": "/acompanhamento/print/v19-onboarding/06-dossie-ia.png",
+          "legenda": "Tela Final — Dossiê completo enviado ao GLM / DeepSeek"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v18",
+    "titulo": "v18 — Zero Fórmula Default + Blend/Textura + Prints de Todas as Etapas do Onboarding",
+    "nicho": "Estética (Full-Bleed Sticky) · Roupas (Marquee Broken-Grid) · Pet Shop (Dual-Stage)",
+    "data": "2026-11-29 15:08",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Eliminação total da composição default: Estética abre em foto 100vh com grão editorial + LUMINA em mix-blend-mode:overlay + sticky split; Moda abre em pílula central + stroke + marquee + broken-grid 2x1; Pet Shop abre em Dual-Stage que morfa o clima inteiro da página. Inclui prints de todas as 4 telas do Onboarding.",
+    "onboardingMock": {
+      "tipoNegocio": "CompanyGen Studio",
+      "empresa": "Todas as Etapas do Onboarding v18",
+      "htmlUrl": "/acompanhamento/html/onboarding-v17.html",
+      "printUrl": "/acompanhamento/print/v18-experiencia/02-onb-matriz.png",
+      "perguntas": [
+        { "q": "Etapa 1 — Upload Real de Fotos", "r": "/acompanhamento/print/v18-experiencia/01-onb-upload.png" },
+        { "q": "Etapa 2 — Matriz de Protocolos & Preços", "r": "/acompanhamento/print/v18-experiencia/02-onb-matriz.png" },
+        { "q": "Etapa 3 — Escolha do Nível Visual", "r": "/acompanhamento/print/v18-experiencia/03-onb-nivel.png" },
+        { "q": "Etapa 4 — Ficha Consolidada", "r": "/acompanhamento/print/v18-experiencia/04-onb-ficha.png" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/nicho-4-estetica.html",
+    "verbete": {
+      "titulo": "Verbete v18 — Fim do Default & Prints de Toda a Jornada",
+      "subtitulo": "Cada nicho agora abre com uma arquitetura completamente distinta e o Verbete mostra todas as telas do Onboarding.",
+      "blocos": [
+        {
+          "titulo": "1. Estética — Full-Bleed 100vh + Grão + LUMINA Blend + Sticky Split",
+          "paragrafo": "Sem hero 50/50. A foto preenche 100vh com textura de grão editorial, LUMINA interage em mix-blend-mode:overlay e a segunda seção trava a coluna esquerda (sticky) enquanto os protocolos fazem FLIP vertical ao clicar.",
+          "imagem": "/acompanhamento/print/v18-experiencia/nicho-4-estetica.png",
+          "legenda": "Clínica de Estética v18 — Full-Bleed + Sticky Split + Vinho"
+        },
+        {
+          "titulo": "2. Loja de Roupas — Pílula Central + Stroke + Marquee + Broken-Grid 2x1",
+          "paragrafo": "Tipografia gigante atrás e stroke na frente da foto recortada em pílula sobre mesh gradient reativo ao cursor, faixa marquee terracota e grade assimétrica 2x1.",
+          "imagem": "/acompanhamento/print/v18-experiencia/nicho-3-roupas.png",
+          "legenda": "Loja de Roupas v18 — Marquee + Broken-Grid"
+        },
+        {
+          "titulo": "3. Pet Shop — Dual-Stage Interativo (Sem Hero Tradicional)",
+          "paragrafo": "Abre direto com duas portas interativas (Banho & Vet vs Ração em 2h) que morfam o fundo inteiro da página (#052E22 ↔ #9A3412) e o configurador dentro do palco.",
+          "imagem": "/acompanhamento/print/v18-experiencia/nicho-6-petshop.png",
+          "legenda": "Pet Shop v18 — Dual-Stage Morph"
+        },
+        {
+          "titulo": "4. Todas as Telas do Onboarding (Etapas 2 e 3)",
+          "paragrafo": "Prints reais das etapas de Matriz de Protocolos/Preços e Seleção de Nível Visual dentro do estilo CompanyGen Studio (#F8FAFC / #FFFFFF / #2563EB).",
+          "imagem": "/acompanhamento/print/v18-experiencia/03-onb-nivel.png",
+          "legenda": "Onboarding Etapa 3 — Seleção de Nível Visual"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v17",
+    "titulo": "v17 — Nível Lendário (Upload de Fotos, Broken Grid & Fundos Alternados)",
+    "nicho": "Estética · Loja de Roupas · Pet Shop + Upload no Onboarding",
+    "data": "2026-11-29 14:57",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Salto para os 8 domínios do Nível Lendário: upload real de imagens no Onboarding Studio, fotos editoriais integradas em arcos orgânicos/split edge-to-edge/3:4, overlap negativo (-52px) e alternância dramática de fundos coloridos saturados entre todas as seções.",
+    "onboardingMock": {
+      "tipoNegocio": "CompanyGen Studio",
+      "empresa": "Onboarding v17 com Upload Real de Fotos",
+      "htmlUrl": "/acompanhamento/html/onboarding-v17.html",
+      "printUrl": "/acompanhamento/print/v17-nichos/00-onboarding-v17.png",
+      "perguntas": [
+        { "q": "Upload de Fotos Reais (Hero, Produtos, Equipe)", "r": "/acompanhamento/html/onboarding-v17.html" },
+        { "q": "Clínica de Estética (Split 50/50 + Vinho #8E3B46 + Arco)", "r": "/acompanhamento/html/nicho-4-estetica.html" },
+        { "q": "Loja de Roupas (Dark #141414 + Terracota #9A3412 + Lookbook)", "r": "/acompanhamento/html/nicho-3-roupas.html" },
+        { "q": "Pet Shop (Floresta #064E3B + Laranja #EA580C + Arco)", "r": "/acompanhamento/html/nicho-6-petshop.html" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/nicho-4-estetica.html",
+    "verbete": {
+      "titulo": "Verbete v17 — Os 8 Domínios do Nível Lendário Aplicados",
+      "subtitulo": "Upload real de fotos no onboarding, zero seções vizinhas com o mesmo fundo, broken grid e fotografia editorial integrada.",
+      "blocos": [
+        {
+          "titulo": "0. Upload Real de Fotos no Onboarding Studio",
+          "paragrafo": "O usuário agora sobe fotos reais (drag & drop / seletor) com preview imediato em miniatura e mapeamento para Hero, Produtos e Equipe antes de gerar a página.",
+          "imagem": "/acompanhamento/print/v17-nichos/00-onboarding-v17.png",
+          "legenda": "Onboarding v17 — Upload real de imagens no estilo CompanyGen"
+        },
+        {
+          "titulo": "1. Estética — Edge-to-Edge 50/50 + Overlap + Faixa Vinho #8E3B46 + Arco",
+          "paragrafo": "Split 50/50 espresso + foto real, Montador de Sessões invadindo o Hero (-52px), faixa inteira em vinho saturado (#8E3B46) para escolha da especialista e foto em arco orgânico sobre areia quente.",
+          "imagem": "/acompanhamento/print/v17-nichos/nicho-4-estetica.png",
+          "legenda": "Clínica de Estética Lendária (v17)"
+        },
+        {
+          "titulo": "2. Moda & Pet Shop — Alternância Radical de Clima e Cor",
+          "paragrafo": "Na Moda: Hero escuro #141414 + faixa terracota #9A3412 do Provador Inteligente + Lookbook creme com Malinha 0/4. No Pet Shop: Floresta #064E3B com foto em arco + faixa laranja #EA580C da Calculadora de Ração.",
+          "imagem": "/acompanhamento/print/v17-nichos/nicho-6-petshop.png",
+          "legenda": "Pet Shop Híbrido Lendário (v17)"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v16",
+    "titulo": "v16 — 6 Nichos Completos com Componentes Únicos & Maior Acervo Interativo",
+    "nicho": "Fornecedor · Variedades · Roupas · Estética · Odonto · Pet Shop",
+    "data": "2026-11-29 14:46",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Páginas completas (6 seções cada) com ferramentas exclusivas por segmento: Markup + MOQ + Rotas B2B, Busca + Sacola Lateral Pix 5%, Provador de Tamanho + Malinha 0/4, Montador de Sessões + Agenda Especialista, Simulador Odonto + Urgência e Configurador Pet + Calculadora de Ração.",
+    "onboardingMock": {
+      "tipoNegocio": "CompanyGen Studio",
+      "empresa": "Onboarding v15 + 6 Nichos Completos v16",
+      "htmlUrl": "/acompanhamento/html/onboarding-v15.html",
+      "printUrl": "/acompanhamento/print/v15-nichos/00-onboarding-v15.png",
+      "perguntas": [
+        { "q": "1. Fornecedor (Markup + Tabela MOQ + Rotas + Amostra)", "r": "/acompanhamento/html/nicho-1-fornecedor.html" },
+        { "q": "2. Variedades (Combo -15% + Busca + Sacola Drawer Pix)", "r": "/acompanhamento/html/nicho-2-variedades.html" },
+        { "q": "3. Roupas (Provador Tamanho + Cores + Malinha 0/4)", "r": "/acompanhamento/html/nicho-3-roupas.html" },
+        { "q": "4. Estética (Plano Sessões + Agenda + Pré/Pós ANVISA)", "r": "/acompanhamento/html/nicho-4-estetica.html" },
+        { "q": "5. Odonto (Simulador + Scanner 3D + Triagem Urgência)", "r": "/acompanhamento/html/nicho-5-odonto.html" },
+        { "q": "6. Pet Shop (Configurador Porte+Táxi + Calc Ração 15kg)", "r": "/acompanhamento/html/nicho-6-petshop.html" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/nicho-1-fornecedor.html",
+    "verbete": {
+      "titulo": "Verbete v16 — Acervo Expandido & Componentes Exclusivos",
+      "subtitulo": "Cada página agora possui múltiplos blocos funcionais desenhados especificamente para o modelo de negócio daquele cliente.",
+      "blocos": [
+        {
+          "titulo": "1. Fornecedor B2B — Lucro do Lojista + Rotas 24h + Kit Amostra",
+          "paragrafo": "Além da tabela de caixas com filtro de categoria e trava de MOQ R$ 500, o lojista simula seu markup (35%/50%/70%), consulta rotas logísticas e solicita Kit Amostra CNPJ.",
+          "imagem": "/acompanhamento/print/v16-nichos/nicho-1-fornecedor.png",
+          "legenda": "Página completa do Fornecedor B2B (v16)"
+        },
+        {
+          "titulo": "2. Variedades — Bento Combo + Busca + Sacola Lateral Pix 5%",
+          "paragrafo": "Inclui combo com -15%, filtro de categorias, busca instantânea em 8 produtos e gaveta lateral de sacola calculando Cartão 3x vs Pix -5%.",
+          "imagem": "/acompanhamento/print/v16-nichos/nicho-2-variedades.png",
+          "legenda": "Página completa de Variedades (v16)"
+        },
+        {
+          "titulo": "3. Clínica de Estética — Montador de Sessões + Agenda + Cuidados ANVISA",
+          "paragrafo": "Traz montador interativo de sessões, escolha de dia/horário por especialista (Dra. Marina / Fernanda) e abas de cuidados antes/depois do procedimento.",
+          "imagem": "/acompanhamento/print/v16-nichos/nicho-4-estetica.png",
+          "legenda": "Página completa da Clínica de Estética (v16)"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v15",
+    "titulo": "v15 — Onboarding Estilo CompanyGen + 6 Arquiteturas Realmente Distintas",
+    "nicho": "Fornecedor · Variedades · Roupas · Estética · Odonto · Pet Shop",
+    "data": "2026-11-29 14:36",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Onboarding redesenhado no tema real do CompanyGen (#F8FAFC + cards brancos #FFFFFF + #09090B + #2563EB) e 6 nichos com layouts estruturalmente diferentes (Portal B2B, Vitrine Pix, Lookbook Malinha, Atelier Estética, Scanner 3D Odonto e Pet Shop Duplo).",
+    "onboardingMock": {
+      "tipoNegocio": "CompanyGen Studio",
+      "empresa": "Onboarding v15 + 6 Nichos Distintos",
+      "htmlUrl": "/acompanhamento/html/onboarding-v15.html",
+      "printUrl": "/acompanhamento/print/v15-nichos/00-onboarding-v15.png",
+      "perguntas": [
+        { "q": "1. Fornecedor / Atacado (Portal B2B + MOQ)", "r": "/acompanhamento/html/nicho-1-fornecedor.html" },
+        { "q": "2. Lojista de Variedades (Busca + Pix 5%)", "r": "/acompanhamento/html/nicho-2-variedades.html" },
+        { "q": "3. Loja de Roupas (Lookbook + Malinha 0/4)", "r": "/acompanhamento/html/nicho-3-roupas.html" },
+        { "q": "4. Clínica de Estética (Atelier + Especialista)", "r": "/acompanhamento/html/nicho-4-estetica.html" },
+        { "q": "5. Clínica Odontológica (Scanner 3D + CRO)", "r": "/acompanhamento/html/nicho-5-odonto.html" },
+        { "q": "6. Pet Shop Híbrido (Ração 2h + Porte P/M/G)", "r": "/acompanhamento/html/nicho-6-petshop.html" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/nicho-1-fornecedor.html",
+    "verbete": {
+      "titulo": "Verbete v15 — Onboarding CompanyGen & 6 Estruturas Únicas",
+      "subtitulo": "Fim do mesmo template repetido: cada nicho ganhou arquitetura própria e o onboarding voltou para o visual real do CompanyGen.",
+      "blocos": [
+        {
+          "titulo": "1. Onboarding no Visual Real do CompanyGen (#F8FAFC / #FFFFFF / #2563EB)",
+          "paragrafo": "Trocamos a tela escura genérica pelo padrão exato do CompanyGen Studio: fundo claro #F8FAFC, cards brancos #FFFFFF com borda #E2E8F0, foco azul cobalto #2563EB, matriz editável com botão + Adicionar linha e Ficha do Negócio final.",
+          "imagem": "/acompanhamento/print/v15-nichos/00-onboarding-v15.png",
+          "legenda": "Onboarding v15 no estilo real do CompanyGen"
+        },
+        {
+          "titulo": "2. Fornecedor B2B vs Loja de Roupas Lookbook (Layouts Opostos)",
+          "paragrafo": "O Fornecedor virou Portal B2B com calculadora de volume e tabela de caixas com soma de pedido mínimo (R$ 500), enquanto a Loja de Roupas virou Lookbook editorial creme (#FAF7F2) com seletor P/M/G e montagem de Malinha (0/4 peças).",
+          "imagem": "/acompanhamento/print/v15-nichos/nicho-1-fornecedor.png",
+          "legenda": "Fornecedor Atacado B2B — estrutura exclusiva de pedido por caixa"
+        },
+        {
+          "titulo": "3. Lookbook Roupas & Clínica Odontológica Scanner 3D",
+          "paragrafo": "Cada segmento tem paleta, tipografia e mecânica própria: Odonto traz comparativo Scanner 3D vs moldagem tradicional + corpo clínico com CRO; Estética traz escolha de especialista; Pet Shop alterna Produtos 2h e Agenda por Porte P/M/G.",
+          "imagem": "/acompanhamento/print/v15-nichos/nicho-3-roupas.png",
+          "legenda": "Loja de Roupas Lookbook — layout totalmente distinto dos demais"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v14",
+    "titulo": "v14 — Onboarding Multi-Formato + Ficha do Negócio + 6 Nichos",
+    "nicho": "Fornecedor · Variedades · Roupas · Estética · Odonto · Pet Shop",
+    "data": "2026-11-29 14:03",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Onboarding 1 pergunta por vez com morph (ingestão de tabela, matriz de serviços+preços, equipe nominal e chips) culminando na Ficha do Negócio animada, mais 6 páginas HTML testadas (Fornecedor, Variedades, Roupas, Estética, Odonto e Pet Shop).",
+    "onboardingMock": {
+      "tipoNegocio": "Multi-Nicho",
+      "empresa": "6 Nichos Testáveis ao Vivo",
+      "htmlUrl": "/acompanhamento/html/onboarding-v14.html",
+      "printUrl": "/acompanhamento/print/v14-nichos/00-onboarding-matrix.png",
+      "perguntas": [
+        { "q": "Fornecedor / Atacado", "r": "/acompanhamento/html/nicho-1-fornecedor.html" },
+        { "q": "Lojista de Variedades", "r": "/acompanhamento/html/nicho-2-variedades.html" },
+        { "q": "Loja de Roupas", "r": "/acompanhamento/html/nicho-3-roupas.html" },
+        { "q": "Clínica de Estética", "r": "/acompanhamento/html/nicho-4-estetica.html" },
+        { "q": "Clínica Odontológica", "r": "/acompanhamento/html/nicho-5-odonto.html" },
+        { "q": "Pet Shop (Produtos + Serviços)", "r": "/acompanhamento/html/nicho-6-petshop.html" }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/nicho-6-petshop.html",
+    "verbete": {
+      "titulo": "Verbete v14 — Onboarding Multi-Formato & 6 Nichos Testados",
+      "subtitulo": "Novo prompt de onboarding com 5 tipos de pergunta + Ficha do Negócio + 6 páginas geradas e validadas.",
+      "blocos": [
+        {
+          "titulo": "1. Onboarding 1 Pergunta por Vez com Matriz & Equipe",
+          "paragrafo": "Em vez de 5 caixas iguais, o onboarding agora alterna ingestão de tabela/WhatsApp, matriz editável de serviços + preços, cadastro de atendentes/especialistas (team_roster), chips e cards únicos — com transição morph entre passos.",
+          "imagem": "/acompanhamento/print/v14-nichos/00-onboarding-matrix.png",
+          "legenda": "Onboarding v14 — Matriz editável de protocolos e preços"
+        },
+        {
+          "titulo": "2. Ficha do Negócio Consolidada no Final",
+          "paragrafo": "Ao concluir os passos, o lojista/profissional recebe uma Ficha do Negócio animada consolidando catálogo, equipe, condições e posicionamento antes de gerar a vitrine.",
+          "imagem": "/acompanhamento/print/v14-nichos/00-onboarding-ficha.png",
+          "legenda": "Ficha do Negócio final gerada pelo Onboarding v14"
+        },
+        {
+          "titulo": "3. Clínica de Estética & Pet Shop Híbrido (Amostra dos 6 Nichos)",
+          "paragrafo": "Todos os 6 HTMLs (Fornecedor, Variedades, Roupas, Estética, Odonto e Pet Shop) foram renderizados em Playwright com 0 erros de console, 0px de overflow, navbar cápsula, simulador interativo e FLIP Morph.",
+          "imagem": "/acompanhamento/print/v14-nichos/nicho-6-petshop.png",
+          "legenda": "Pet Shop Híbrido (Produtos + Banho/Tosa/Vet) validado em 1440x900"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v13",
+    "titulo": "v13 — Imagem Sem Recorte, Navbar Flutuante, Zero Eyebrow + Print do Onboarding",
+    "nicho": "Advocacia Trabalhista e Família",
+    "data": "2026-11-29 13:53",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Correção completa da v12: máscara radial eliminando 100% da caixa na imagem do Hero, remoção total de eyebrows (inclusive nos cards e pós-morph), navbar cápsula flutuante, simulador de cenário, rodapé completo e print real da tela de Onboarding do Advogado.",
+    "onboardingMock": {
+      "tipoNegocio": "Serviço",
+      "empresa": "Silva & Mendes Advocacia",
+      "htmlUrl": "/acompanhamento/html/onboarding-advocacia-v13.html",
+      "printUrl": "/acompanhamento/print/advocacia-v13/00-onboarding-advogado.png",
+      "perguntas": [
+        {
+          "q": "1. Qual caso de maior urgência deve abrir a comunicação do escritório?",
+          "r": "Rescisão Indireta & Horas Extras"
+        },
+        {
+          "q": "2. Como funciona a triagem real até o fechamento do contrato?",
+          "r": "WhatsApp → Análise em 2h → Contrato"
+        },
+        {
+          "q": "3. Como quebrar a maior objeção (medo de honorários altos)?",
+          "r": "Proposta escrita + tabela OAB/GO"
+        },
+        {
+          "q": "4. Quais números reais e registro profissional podemos exibir?",
+          "r": "+640 ações · 11 anos · OAB/GO 42.810"
+        },
+        {
+          "q": "5. Como o cliente deve chegar no seu WhatsApp?",
+          "r": "Mensagem pronta por caso + checklist"
+        }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/advocacia-v13.html",
+    "verbete": {
+      "titulo": "Verbete v13 — Correções Visuais, Componentes Completos & Onboarding Real",
+      "subtitulo": "Tudo o que foi corrigido em relação à v12 + visualização real da tela que o advogado responde no CompanyGen.",
+      "blocos": [
+        {
+          "titulo": "0. Print Real do Onboarding do Advogado no CompanyGen",
+          "paragrafo": "Adicionamos a simulação visual fiel da tela de diagnóstico que o advogado vê e responde ao entrar no CompanyGen (5 cards clicáveis com foco em urgência, triagem em 2h, honorários em contrato, provas numéricas e roteiro do WhatsApp).",
+          "imagem": "/acompanhamento/print/advocacia-v13/00-onboarding-advogado.png",
+          "legenda": "Tela interativa de Onboarding do Advogado respondida (5/5)"
+        },
+        {
+          "titulo": "1. Imagem sem borda de caixa + Navbar Flutuante + Zero Eyebrow",
+          "paragrafo": "Aplicamos máscara radial suave na escultura para fundir 100% com o fundo reativo (sem retângulo visível), substituímos a navbar amadora por uma cápsula flutuante com status de retorno em 2h e removemos todo eyebrow acima dos títulos.",
+          "imagem": "/acompanhamento/print/advocacia-v13/01-desktop.png",
+          "legenda": "Desktop 1440x900 da v13 — imagem fundida, navbar cápsula e zero eyebrow"
+        },
+        {
+          "titulo": "2. Simulador de Cenário + FLIP Morph Limpo (Sem Eyebrows)",
+          "paragrafo": "Incluímos um simulador interativo antes da grade de casos (demissão, PJ, divórcio, pensão) e corrigimos o painel pós-morph para exibir o botão Voltar e o título sem nenhum eyebrow mono colado.",
+          "imagem": "/acompanhamento/print/advocacia-v13/03-morph.png",
+          "legenda": "Simulador interativo + estado pós-morph limpo na v13"
+        },
+        {
+          "titulo": "3. Mobile 390px sem corte e com atmosfera reativa",
+          "paragrafo": "A cápsula da navbar se adapta ao mobile sem estourar 390px, mantendo a composição centralizada da escultura cruzando a tipografia gigante e zero overflow horizontal.",
+          "imagem": "/acompanhamento/print/advocacia-v13/04-mobile.png",
+          "legenda": "Mobile 390x844 da v13"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v12",
+    "titulo": "v12 — Direção de Arte Lendário (Zero Eyebrow, Morph FLIP & Hero Z-Depth)",
+    "nicho": "Advocacia Trabalhista e Família",
+    "data": "2026-11-29 13:47",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Nível 3 (Lendário): zero eyebrow, zero ícone solto, título gigante centralizado interagindo em Z-space com escultura chiaroscuro, atmosfera reativa ao cursor/área e Morph FLIP real nos cards de serviço.",
+    "onboardingMock": {
+      "tipoNegocio": "Serviço",
+      "empresa": "Silva & Mendes Advocacia",
+      "perguntas": [
+        {
+          "q": "1. Qual área/caso de maior urgência e retorno abre a página?",
+          "r": "Rescisão indireta & horas extras + Divórcio/Pensão urgente"
+        },
+        {
+          "q": "2. Qual é o fluxo real de triagem em 3 passos?",
+          "r": "1) Relato no WhatsApp → 2) Análise em até 2h úteis → 3) Plano e contrato claro"
+        },
+        {
+          "q": "3. Como quebrar a maior objeção (honorários) com transparência?",
+          "r": "Proposta por escrito antes de assinar: R$ 250 análise ou % OAB/GO no êxito"
+        },
+        {
+          "q": "4. Quais provas numéricas e registro real exibir na dobra?",
+          "r": "+640 ações · 11 anos em Goiânia · 2h úteis · 100% em contrato (OAB/GO 42.810)"
+        },
+        {
+          "q": "5. Como qualificar o clique do WhatsApp já na primeira dobra?",
+          "r": "Seletor morph Trabalhista ↔ Direito de Família mudando atmosfera, copy e mensagem"
+        }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/advocacia-v12.html",
+    "verbete": {
+      "titulo": "Verbete v12 — Nível 3 Lendário na Prática",
+      "subtitulo": "Remoção total de eyebrow e ícones soltos, título gigante + imagem interagindo em 3 camadas, fundo reativo e FLIP Morph.",
+      "blocos": [
+        {
+          "titulo": "1. Título Gigante Centralizado + Imagem em Z-Space + Fundo Reativo",
+          "paragrafo": "Removemos o eyebrow e o layout lateral. A escultura chiaroscuro da Justiça emerge fisicamente entre a camada sólida da tipografia Instrument Serif atrás e a camada stroke na frente, enquanto o foco de luz (--mx, --my) e o parallax seguem o ponteiro e mudam de âmbar para esmeralda ao alternar a área.",
+          "imagem": "/acompanhamento/print/advocacia-v12/01-desktop.png",
+          "legenda": "Desktop 1440x900 da v12 — 3 camadas tipografia/imagem + zero eyebrow"
+        },
+        {
+          "titulo": "2. Morph FLIP Real nos Serviços (Sem Modal Genérico)",
+          "paragrafo": "Ao clicar em qualquer caso na grade minimalista, o script mede getBoundingClientRect() e executa um FLIP Morph contínuo (420ms cubic-bezier) transformando o próprio card no painel escuro de parecer com checklist de documentos e CTA direto.",
+          "imagem": "/acompanhamento/print/advocacia-v12/03-morph.png",
+          "legenda": "Estado pós-morph ao clicar em Cálculo de Rescisão & Horas Extras"
+        },
+        {
+          "titulo": "3. Minimalismo Completo & Responsivo 390px",
+          "paragrafo": "Números crus sem caixinhas (+640, 11 anos, 2h úteis, 100%), zero ícones decorativos soltos e adaptação mobile 390px com 0px de overflow horizontal e troca de clima para Direito de Família.",
+          "imagem": "/acompanhamento/print/advocacia-v12/04-mobile.png",
+          "legenda": "Mobile 390x844 da v12 — clima esmeralda ativo em Direito de Família"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v11",
+    "titulo": "v11 — Direção de Arte, Profundidade Z & Dados Reais",
+    "nicho": "Advocacia Trabalhista e Família",
+    "data": "2026-11-29 13:18",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Evolução de prompt + modelo de dados: Hero em 3 camadas (#0B1120 + tipografia gigante 'JUSTIÇA' atrás do card + Instrument Serif/Plus Jakarta/JetBrains Mono), faixa de métricas reais, dores urgentes e passos com ícones SVG Lucide.",
+    "onboardingMock": {
+      "tipoNegocio": "Serviço",
+      "empresa": "Silva & Mendes Advocacia",
+      "perguntas": [
+        {
+          "q": "1. Qual área/caso de maior urgência e retorno abre a página?",
+          "r": "Rescisão indireta & horas extras + Divórcio/Pensão urgente"
+        },
+        {
+          "q": "2. Qual é o fluxo real de triagem em 3 passos?",
+          "r": "1) Relato no WhatsApp → 2) Análise em até 2h úteis → 3) Plano e contrato claro"
+        },
+        {
+          "q": "3. Como quebrar a maior objeção (honorários) com transparência?",
+          "r": "Proposta por escrito antes de assinar: R$ 250 análise ou % OAB/GO no êxito"
+        },
+        {
+          "q": "4. Quais provas numéricas e registro real exibir na dobra?",
+          "r": "+640 ações conduzidas · 11 anos em GO · OAB/GO 42.810 · 100% sigilo"
+        },
+        {
+          "q": "5. Como qualificar o clique do WhatsApp já na primeira dobra?",
+          "r": "Seletor interativo Trabalhista vs Direito de Família preenchendo a mensagem"
+        }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/advocacia-v11.html",
+    "verbete": {
+      "titulo": "Verbete v11 — O que mudou no Prompt e na Composição Visual",
+      "subtitulo": "Saída da paleta apagada (#F9F7F2) para Direção de Arte em 3 camadas, tensão tipográfica e iconografia SVG.",
+      "blocos": [
+        {
+          "titulo": "1. Remoção do marfim apagado → Hero em 3 camadas (Profundidade Z)",
+          "paragrafo": "Removemos do prompt a regra que prendia serviços em fundo marfim claro (#F9F7F2) e adicionamos composição em 3 planos: palco escuro (#0B1120), tipografia display gigante 'JUSTIÇA' em segundo plano vazando atrás do cartão de triagem em vidro fosco, e tensão entre Instrument Serif itálico (#FBBF24) + Plus Jakarta Sans + JetBrains Mono.",
+          "imagem": "/acompanhamento/print/advocacia-v11/01-desktop.png",
+          "legenda": "Desktop 1440x900 da v11 — 3 camadas + seletor interativo no card"
+        },
+        {
+          "titulo": "2. Novos dados do Onboarding virando blocos reais com ícones SVG",
+          "paragrafo": "As 5 perguntas evoluídas alimentaram diretamente 4 novas estruturas visuais (sem repetir cards): Faixa de Métricas (+640 ações, 11 anos, até 2h, 100% sigilo), 3 Cards de Dores Urgentes com ícones SVG Lucide, Linha do Tempo em 3 Passos escuros e 4 Serviços com filtro ativo.",
+          "imagem": "/acompanhamento/print/advocacia-v11/02-full.png",
+          "legenda": "Página completa v11 — ritmo visual e variedade de blocos"
+        },
+        {
+          "titulo": "3. Responsivo Mobile 390px sem corte no cabeçalho",
+          "paragrafo": "Durante o teste no Playwright detectamos overflow horizontal no header em 390px; ajustamos a quebra do nome do escritório e compactamos o botão WhatsApp, zerando o overflow (scrollWidth <= innerWidth) com 0 erros de console.",
+          "imagem": "/acompanhamento/print/advocacia-v11/03-mobile.png",
+          "legenda": "Mobile 390x844 da v11 — overflow corrigido e tab Família ativa"
+        }
+      ]
+    }
+  },
+  {
+    "id": "v10",
+    "titulo": "v10 — Base Atual (Antes da Evolução)",
+    "nicho": "Advocacia Trabalhista e Família",
+    "data": "2026-11-29 11:35",
+    "status": "pendente",
+    "nota": "",
+    "resumo": "Versão atual com Fraunces + marfim #F9F7F2. Ainda sem iconografia SVG, sem faixa de métricas e com paleta clara demais.",
+    "onboardingMock": {
+      "tipoNegocio": "Serviço",
+      "empresa": "Silva & Mendes Advocacia",
+      "perguntas": [
+        {
+          "q": "1. Qual área traz mais clientes e deve ser o carro-chefe?",
+          "r": "Trabalhista (rescisão indireta e horas extras)"
+        },
+        {
+          "q": "2. Como funciona a primeira conversa com o cliente hoje?",
+          "r": "Triagem rápida no WhatsApp e depois agenda a consulta"
+        },
+        {
+          "q": "3. Qual é a maior objeção do cliente?",
+          "r": "Medo de honorários altos e sem previsibilidade"
+        },
+        {
+          "q": "4. Qual prova de autoridade exibir?",
+          "r": "Especialização nas duas áreas + atuação em Goiânia"
+        },
+        {
+          "q": "5. Como o lead deve se identificar no WhatsApp?",
+          "r": "Escolher a área (Trabalhista ou Família) já no clique"
+        }
+      ]
+    },
+    "htmlUrl": "/acompanhamento/html/advocacia-v10.html",
+    "verbete": {
+      "titulo": "Verbete v10 — Diagnóstico Visual & Pontos de Melhoria",
+      "subtitulo": "O que foi entregue até aqui e por que ainda precisa evoluir em paleta, tipografia, ícones e modelo de dados.",
+      "blocos": [
+        {
+          "titulo": "1. Primeira Dobra e Paleta",
+          "paragrafo": "O fundo marfim (#F9F7F2) com cards brancos deixou a página com pouco contraste e aspecto apagado. Embora o cartão azul-marinho no palco à direita organize as informações, a transição entre seções carece de peso visual e iconografia real.",
+          "imagem": "/acompanhamento/print/advocacia-v10/01-desktop.png",
+          "legenda": "Captura Desktop 1440x900 da v10"
+        },
+        {
+          "titulo": "2. Grid de Serviços e Ausência de Ícones",
+          "paragrafo": "Os 4 cards de atendimento estão limpos e sem caixas vazias, mas dependem apenas de texto corrido e caracteres simples (✓). Falta um bloco de autoridade numérica, cards de dores urgentes e uma linha do tempo em 3 passos com ícones SVG reais.",
+          "imagem": "/acompanhamento/print/advocacia-v10/02-full.png",
+          "legenda": "Página completa da v10 — sem iconografia e com seções repetitivas"
+        },
+        {
+          "titulo": "3. Experiência Mobile (390px)",
+          "paragrafo": "No celular o cabeçalho já cabe em uma linha, porém a falta de contraste entre blocos e a ausência de ícones nos diferenciais reduzem o impacto de autoridade logo na entrada.",
+          "imagem": "/acompanhamento/print/advocacia-v10/05-mobile.png",
+          "legenda": "Visualização Mobile 390x844 da v10"
+        }
+      ]
+    },
+    "decisaoEm": "2026-11-29T15:47:16.185Z"
+  }
+]

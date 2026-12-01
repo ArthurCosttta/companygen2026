@@ -8,4 +8,11 @@ test-results/
 playwright-report/
 .companygen-data/
 qa-results/
+graphify-out/
+teste-companygen/
+tests/
+docs/
+prints/
+.agent/
+.antigravity/
 *.log

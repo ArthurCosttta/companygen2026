@@ -1,0 +1,22 @@
+container: src/components/ui
+domain: ui
+purpose: "Primitivos visuais minimalistas, modais/drawers base, ToastProvider, ErrorBoundary e Assistente IA Global (Ctrl+J)."
+owns_state:
+  - memory:toast_queue_and_error_boundary
+entrypoints:
+  ActionButton.tsx: "Botao padrao com estados loading/variant sem efeitos pesados"
+  ModalContainer.tsx: "Wrapper modal acessível (ESC, backdrop, trap basico)"
+  DrawerContainer.tsx: "Drawer lateral reutilizavel"
+  GlobalAiAssistantWidget.tsx: "Widget Ctrl+J integrado a server/ai-global-agent.mjs com attach de arquivo e comando em lote"
+  CreditAlertCenterModal.tsx: "Central de alertas de creditos e expiracao"
+  SupportTicketModal.tsx: "Modal de suporte / ticket"
+  ToastProvider.tsx: "Contexto global de notificacoes nao-bloqueantes"
+  ErrorBoundary.tsx: "Captura falhas React e exibe HumanErrorCard"
+  HumanErrorCard.tsx: "Card de erro amigavel com recuperacao"
+  EmptyStateCard.tsx: "Estado vazio enxuto e padronizado"
+  index.ts: "Barrel export dos primitivos UI"
+invariants:
+  - "Estetica minimalista Apple/Linear/Claude: ZERO backdrop-blur pesado, neon ou sombras multi-camada"
+verify:
+  - "node scripts/agent-ops.mjs verify"
+  - "npm run build"

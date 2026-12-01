@@ -4,19 +4,17 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp, readFile, writeFile, rm, mkdir } from 'node:fs/promises';
-import {
-  transcribeWhatsappAudio,
-  AUDIO_FALLBACK_MESSAGE,
-} from '../server/media-transcribe.mjs';
+import { transcribeWhatsappAudio } from '../server/whatsapp/media/transcribe-audio.mjs';
+import { AUDIO_FALLBACK_MESSAGE } from '../server/whatsapp/media/config.mjs';
 import {
   getWebviewScriptsBundle,
   WEBVIEW_SCRIPTS_VERSION,
-} from '../shared/whatsapp-webview-script.mjs';
+} from '../shared/whatsapp-webview/index.mjs';
 import {
   signWebviewScriptsPayload,
   verifyWebviewScriptsPayload,
 } from '../shared/webview-scripts-signer.mjs';
-import { handleWhatsappAiRoutes } from '../server/ai-sofia-local.mjs';
+import { handleWhatsappAiRoutes } from '../server/whatsapp/core/index.mjs';
 import { debitCredits, getCreditBalance, CREDIT_ACTION_COSTS } from '../server/access-and-checkout.mjs';
 import { createBurstDebounceAccumulator } from '../shared/sofia/debounce-accumulator.mjs';
 

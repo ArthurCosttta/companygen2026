@@ -1,0 +1,20 @@
+{
+  "max_words_step5": 150,
+  "max_blocks_per_screen": 3,
+  "max_options_per_question": 3,
+  "max_title_chars": 110,
+  "forbidden_phrases": [
+    "Sob consulta",
+    "EXPERIÊNCIA PRINCIPAL DA LOJA",
+    "RECOMENDAÇÕES PARA VENDER MAIS",
+    "ótimo",
+    "incrível",
+    "potente",
+    "inteligente",
+    "perfeito",
+    "revolucionário",
+    "sem esforço",
+    "em segundos"
+  ],
+  "forbidden_hex_regex": "#[0-9a-fA-F]{3,8}"
+}

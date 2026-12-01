@@ -5,18 +5,17 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import {
-  classifyWhatsappMessage,
-  detectNotificationLevel,
-} from '../src/services/ai/whatsapp-purchase-detector.ts';
+import { detectNotificationLevel } from '../shared/sofia/notification-level.mjs';
 import {
   DEFAULT_SOFIA_BRAIN,
+  classifyWhatsappMessage,
   detectPromptInjection,
+  detectUnavailableOrHandoffReply,
   handleWhatsappAiRoutes,
   isStoreOpenNow,
-  notifyOrderStageToWhatsapp,
   verifyFinancialOutput,
-} from '../server/ai-sofia-local.mjs';
+} from '../server/whatsapp/core/index.mjs';
+import { notifyOrderStageToWhatsapp } from '../server/whatsapp/notify-order-stage.mjs';
 
 class TestApiError extends Error {
   constructor(status, message) {
@@ -292,15 +291,18 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
     assert.equal(evBody.notifications.length, 0);
   });
 
-  it('blocks price hallucinations from Ollama and falls back to exact catalog price', async () => {
-    mockOllamaResponder = async () =>
-      new Response(
+  it('answers a confirmed price from the catalog without asking a model', async () => {
+    let modelCalled = false;
+    mockOllamaResponder = async () => {
+      modelCalled = true;
+      return new Response(
         JSON.stringify({
           model: 'qwen2.5:0.5b',
           response: 'Promoção maluca! O Tênis Runner Pro está saindo por apenas R$ 1,99 hoje!',
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
       );
+    };
 
     const res = await fetch(`${baseUrl}/api/whatsapp/ai/simulate-or-reply`, {
       method: 'POST',
@@ -314,8 +316,8 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
     });
     const body = await res.json();
     assert.equal(body.ok, true);
-    assert.equal(body.hallucinationBlocked, true);
-    assert.equal(body.usedFallback, true);
+    assert.equal(modelCalled, false);
+    assert.equal(body.usedFallback, false);
     assert.ok(!body.replyText.includes('1,99'));
     assert.match(body.replyText, /299,90/);
   });
@@ -502,7 +504,7 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
   });
 
   it('attaches catalog mediaItems on catalog/photo requests and Google Maps link on address queries', async () => {
-    const { classifyAndRespondWithLocalAi } = await import('../server/ai-sofia-local.mjs');
+    const { classifyAndRespondWithLocalAi } = await import('../server/whatsapp/core/index.mjs');
     const sampleProfile = {
       business: {
         name: 'Centro Costa',
@@ -605,8 +607,8 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
     assert.match(repeatedCatalog.mediaItems[0].caption, /Cliente/);
   });
 
-  it('supports personalized photoCaptions from GLM while blocking hallucinated prices and persists runtime visualizer state', async () => {
-    const { classifyAndRespondWithLocalAi } = await import('../server/ai-sofia-local.mjs');
+  it('uses catalog captions with confirmed prices and persists runtime visualizer state', async () => {
+    const { classifyAndRespondWithLocalAi } = await import('../server/whatsapp/core/index.mjs');
     const prevKey = process.env.GLM_API_KEY;
     const prevEndpoint = process.env.GLM_ENDPOINT_URL;
     process.env.GLM_API_KEY = 'test-glm-key';
@@ -678,7 +680,7 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
       });
 
       assert.equal(outcome.mediaItems.length, 2);
-      assert.match(outcome.mediaItems[0].caption, /Maria, esse Vestido Linho Claro/);
+      assert.match(outcome.mediaItems[0].caption, /Vestido Linho Claro/);
       // Segunda legenda com preço alucinado (R$ 19,90) deve ser bloqueada e cair na legenda segura com preço oficial
       assert.doesNotMatch(outcome.mediaItems[1].caption, /19,90/);
       assert.match(outcome.mediaItems[1].caption, /129,90/);
@@ -717,69 +719,39 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
     assert.equal(getJson.runtime.repliedCount, 4);
   });
 
-  it('enforces GLM <= 100 tokens with T01..T08 slots, zero price hallucination, safeTestMode, burst anti-ban & QuickReplies CRUD (0 cr)', async () => {
-    const { classifyAndRespondWithLocalAi } = await import('../server/ai-sofia-local.mjs');
-    const prevKey = process.env.GLM_API_KEY;
-    const prevEndpoint = process.env.GLM_ENDPOINT_URL;
+  it('uses confirmed prices and approved library flows without model calls, then enforces safeTestMode and anti-ban', async () => {
+    const { classifyAndRespondWithLocalAi } = await import('../server/whatsapp/core/index.mjs');
     let capturedBody = null;
-    try {
-      process.env.GLM_API_KEY = 'test-glm-key';
-      process.env.GLM_ENDPOINT_URL = 'https://mock-glm.local/v1/chat/completions';
-
-      const glmOutcome = await classifyAndRespondWithLocalAi({
+      const priceOutcome = await classifyAndRespondWithLocalAi({
         messageText: 'Quanto custa o Tênis Runner Pro?',
         customerName: 'Lucas',
         profile: SAMPLE_PROFILE,
         skipOllama: false,
         fetchImpl: async (_url, init) => {
           capturedBody = JSON.parse(String(init?.body || '{}'));
-          return new Response(
-            JSON.stringify({
-              choices: [
-                {
-                  message: {
-                    content: JSON.stringify({
-                      t: 'T02',
-                      i: 'PRECO',
-                      p: [0],
-                      s: { nota: 'Pronta entrega hoje.' },
-                    }),
-                  },
-                },
-              ],
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } },
-          );
+          throw new Error('A confirmed price must not call the model');
         },
       });
+      assert.equal(capturedBody, null);
+      assert.match(priceOutcome.replyText, /299,90/);
 
-      assert.ok(capturedBody, 'Deve ter enviado request GLM');
-      assert.ok(capturedBody.max_tokens <= 100, `Esperava max_tokens <= 100, recebeu ${capturedBody.max_tokens}`);
-      assert.equal(capturedBody.chat_template_kwargs?.enable_thinking, false);
-      assert.equal(glmOutcome.tokensBudgetMode, 'template_slots_100');
-      assert.match(glmOutcome.replyText, /299,90/);
-      assert.match(glmOutcome.replyText, /Pronta entrega hoje/);
-    } finally {
-      if (prevKey === undefined) delete process.env.GLM_API_KEY;
-      else process.env.GLM_API_KEY = prevKey;
-      if (prevEndpoint === undefined) delete process.env.GLM_ENDPOINT_URL;
-      else process.env.GLM_ENDPOINT_URL = prevEndpoint;
-    }
-
-    // QuickReplies CRUD + resposta deterministica por gatilho (0 cr)
-    const createQr = await fetch(`${baseUrl}/api/whatsapp/ai/templates`, {
+    // Approved library flow is the only editable source for zero-credit phrases.
+    const createQr = await fetch(`${baseUrl}/api/whatsapp/ai/message-flows/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-test-tenant': 'b' },
       body: JSON.stringify({
-        titulo: 'Horário Especial',
-        gatilhos: ['horario especial'],
-        resposta: 'Olá {nome_cliente}! Nossa {nome_loja} atende em horário especial aos sábados até 18h.',
+        action: 'create',
+        flow: { title: 'Horário Especial', sampleCustomerTrigger: 'horario especial', steps: [
+          { role: 'customer', body: 'horario especial' },
+          { role: 'assistant', body: 'Olá {nome_cliente}! Nossa {nome_loja} atende em horário especial aos sábados até 18h.' },
+        ] },
       }),
     });
     assert.equal(createQr.status, 200);
     const createdQrJson = await createQr.json();
     assert.equal(createdQrJson.ok, true);
-    const qrId = createdQrJson.template.id;
+    const qrId = createdQrJson.flows.find((flow) => flow.title === 'Horário Especial')?.id;
+    assert.ok(qrId);
 
     const qrTriggerRes = await fetch(`${baseUrl}/api/whatsapp/ai/simulate-or-reply`, {
       method: 'POST',
@@ -792,13 +764,14 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
       }),
     });
     const qrTriggerJson = await qrTriggerRes.json();
-    assert.equal(qrTriggerJson.modelUsed, 'quick-reply-trigger');
+    assert.equal(qrTriggerJson.modelUsed, 'approved-library');
     assert.equal(qrTriggerJson.creditsCharged, 0);
     assert.match(qrTriggerJson.replyText, /Paulo/);
 
-    const delQr = await fetch(`${baseUrl}/api/whatsapp/ai/templates/${encodeURIComponent(qrId)}`, {
-      method: 'DELETE',
-      headers: { 'x-test-tenant': 'b' },
+    const delQr = await fetch(`${baseUrl}/api/whatsapp/ai/message-flows/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-tenant': 'b' },
+      body: JSON.stringify({ action: 'delete', flowId: qrId }),
     });
     assert.equal(delQr.status, 200);
 
@@ -1089,5 +1062,52 @@ describe('whatsapp D1 strict conversion & notifications motor', () => {
     assert.equal(sugJson.autoReplySuppressed, true);
     assert.equal(sugJson.suppressionReason, 'autonomy_suggestion_only');
     assert.ok(String(sugJson.suggestedReplyText || '').length > 10);
+  });
+
+  it('9. escalates to HUMAN_ESCALATION and creates notification when item is out of stock or bot says it is unavailable', async () => {
+    assert.ok(detectUnavailableOrHandoffReply('Não temos esse item no catálogo no momento.'));
+    assert.ok(detectUnavailableOrHandoffReply('Esse produto está em falta hoje.'));
+    assert.equal(detectUnavailableOrHandoffReply('Não tem taxa de entrega para esse bairro!'), null);
+
+    const outOfStockProducts = [
+      { ...SAMPLE_PROFILE.catalog.products[0], stock: 0 },
+    ];
+    const outCls = classifyWhatsappMessage({
+      messageText: 'Vocês têm Tênis Runner Pro?',
+      products: outOfStockProducts,
+      brainConfig: DEFAULT_SOFIA_BRAIN,
+    });
+    assert.equal(outCls.intent, 'HUMAN_ESCALATION');
+    assert.equal(outCls.requiresHuman, true);
+
+    await fetch(`${baseUrl}/api/whatsapp/ai/brain`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'x-test-tenant': 'b' },
+      body: JSON.stringify({ enabled: true, safeTestMode: false, autonomyMode: 'auto' }),
+    });
+    mockOllamaResponder = async () =>
+      new Response(
+        JSON.stringify({
+          model: 'qwen2.5:0.5b',
+          response: 'Não temos vitamina D no catálogo no momento, mas vou verificar com a equipe.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+
+    const res = await fetch(`${baseUrl}/api/whatsapp/ai/simulate-or-reply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-test-tenant': 'b' },
+      body: JSON.stringify({
+        customerName: 'Carla Falta',
+        customerPhone: '5511977771234',
+        messageText: 'Qual o preço da vitamina D?',
+        mode: 'simulator',
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.intent, 'HUMAN_ESCALATION');
+    assert.equal(body.notification?.level, 'HUMAN_ESCALATION');
+    assert.equal(body.notification?.title, 'PRECISA DE HUMANO AGORA');
   });
 });

@@ -1,0 +1,13 @@
+container: shared/xlsx
+domain: spreadsheet
+purpose: "Parser e gerador universal XLSX/XLS-XML/XLS-HTML/CSV/TSV compartilhado entre navegador (Vite) e servidor Node."
+entrypoints:
+  core.mjs: "buildXlsxUint8Array, parseUniversalSpreadsheet (inclui imagens embutidas) e parsePriceToCents."
+  core.d.mts: "Tipagem TypeScript consumida por src/utils/xlsx-io.ts."
+how_it_works:
+  - "src/utils/xlsx-io.ts apenas re-exporta shared/xlsx/core.mjs para todo o frontend."
+  - "server/ai-spreadsheet-engine.mjs importa e re-exporta core.mjs antes de rodar heurística GLM."
+invariants:
+  - "Proibido usar APIs exclusivas do Node (Buffer obrigatório ou fs) sem fallback Web para manter compatibilidade no Vite."
+verify:
+  - "npm run typecheck && npm run build"

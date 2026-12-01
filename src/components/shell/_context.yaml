@@ -1,0 +1,17 @@
+container: src/components/shell
+domain: ui
+purpose: "Chrome persistente do dashboard: Sidebar lateral minimalista, Topbar com fase de conexao, Command Palette (Ctrl+K) e barra de notificacoes."
+owns_state:
+  - ui:command_palette_open
+entrypoints:
+  Sidebar.tsx: "Navegacao por modulos condicionada a useClientMaturity e badges operacionais"
+  Topbar.tsx: "Cabecalho superior com badge de fase WhatsApp, creditos e acoes rapidas"
+  FloatingTopPill.tsx: "Pill flutuante compacta de status/acoes"
+  CommandPaletteModal.tsx: "Atalho Ctrl+K para navegacao e comandos rapidos"
+  HighSaturationNotificationBar.tsx: "Barra de alta visibilidade (#FF2E54 escalacao / #10B981 venda D1)"
+  index.ts: "Barrel export do shell"
+invariants:
+  - "Manter data-testid de itens da Sidebar e botoes da Topbar intactos"
+verify:
+  - "npm run typecheck"
+  - "node scripts/agent-ops.mjs verify"

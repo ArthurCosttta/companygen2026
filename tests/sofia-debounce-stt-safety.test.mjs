@@ -2,13 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createBurstDebounceAccumulator } from '../shared/sofia/debounce-accumulator.mjs';
-import { splitReplyIntoBubbles } from '../server/ai-sofia-local.mjs';
-import {
-  AUDIO_FALLBACK_MESSAGE,
-  MAX_AUDIO_BYTES,
-  matchProductImageSuggestion,
-  transcribeWhatsappAudio,
-} from '../server/media-transcribe.mjs';
+import { splitReplyIntoBubbles } from '../server/whatsapp/core/index.mjs';
+import { AUDIO_FALLBACK_MESSAGE, MAX_AUDIO_BYTES } from '../server/whatsapp/media/config.mjs';
+import { matchProductImageSuggestion } from '../server/whatsapp/media/match-product-image.mjs';
+import { transcribeWhatsappAudio } from '../server/whatsapp/media/transcribe-audio.mjs';
 
 test('C61 / BUG-F05-04: Debounce acumula 4 mensagens picadas e garante teto maxWaitMs (sem loop infinito)', async () => {
   const flushes = [];

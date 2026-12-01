@@ -1,18 +1,11 @@
 import { CURATED_ICON_CHOICES } from '../shared/formula-ir/atomic-grammar.mjs';
 import { formatBriefAnswersForPrompt } from '../shared/formula-ir/brief-questions.mjs';
+import { stripDashesText } from '../shared/formatters.mjs';
+export { stripDashesText };
 import {
   renderTupleSpecificationXmlTag,
   resolveDesignContainers,
 } from './tuple-specification-module.mjs';
-
-export function stripDashesText(value = '') {
-  return String(value ?? '')
-    .replace(/\u2014|\u2013/g, ', ')
-    .replace(/\s*--\s*/g, ', ')
-    .replace(/--+/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
 
 export const LAYOUT_ARCHETYPES = Object.freeze({
   editorial_centered_mega: {

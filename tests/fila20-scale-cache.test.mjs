@@ -5,7 +5,7 @@ import {
   getSofiaCachedContext,
   setSofiaCachedContext,
   invalidateSofiaContextCache,
-} from '../server/ai-sofia-local.mjs';
+} from '../server/whatsapp/core/index.mjs';
 
 describe('FILA 20 — Warm Cache Sofia & Slim Desktop Config', () => {
   it('20B: Sofia Warm Cache armazena, retorna hit e invalida por userId', () => {

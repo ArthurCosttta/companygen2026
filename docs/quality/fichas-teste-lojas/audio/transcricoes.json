@@ -1,0 +1,90 @@
+[
+  {
+    "id": "01-advocacia",
+    "expected": "Fui demitido e queria saber o valor e a duração da consulta trabalhista. Também posso fazer por vídeo?",
+    "text": "Fui demitido e queria saber o valor e a duração da consulta trabalhista. Também posso fazer por vídeo.",
+    "language": "pt",
+    "duration": 9.28,
+    "similarity": 0.99
+  },
+  {
+    "id": "02-estetica",
+    "expected": "Tenho a pele sensível. Quanto custa a limpeza de pele, quanto tempo dura e preciso de uma avaliação antes?",
+    "text": "Tenho a pele sensível. Quanto custa a limpeza de pele, quanto tempo dura e preciso de uma avaliação antes?",
+    "language": "pt",
+    "duration": 10.26,
+    "similarity": 1.0
+  },
+  {
+    "id": "03-b2b",
+    "expected": "Tenho uma loja pequena. Qual é o pedido mínimo do kit expositor e quando vocês entregam?",
+    "text": "Tem uma loja pequena. Qual é o pedido mínimo do kit expositor e quando vocês entregam?",
+    "language": "pt",
+    "duration": 8.48,
+    "similarity": 0.977
+  },
+  {
+    "id": "04-moda",
+    "expected": "Gostei do Vestido Linho Aurora. Tem tamanho médio? Como funciona a troca se não servir?",
+    "text": "Gostei do vestido linho aurora. Tem tamanho médio. Como funciona a troca se não servir?",
+    "language": "pt",
+    "duration": 9.41,
+    "similarity": 0.989
+  },
+  {
+    "id": "05-petshop",
+    "expected": "Meu cachorro é de porte médio e fica nervoso no banho. O que está incluído e quanto tempo demora?",
+    "text": "Meu cachorro é de porte médio e fica nervoso no banho. O que está incluído e quanto tempo demora.",
+    "language": "pt",
+    "duration": 9.0,
+    "similarity": 0.99
+  },
+  {
+    "id": "06-hamburgueria",
+    "expected": "Quero um Burger Brasa sem cebola para retirar hoje. Quanto custa e em quanto tempo fica pronto?",
+    "text": "Quero um burger brasa sem cebola para retirar hoje. Quanto custa e em quanto tempo fica pronto?",
+    "language": "pt",
+    "duration": 9.15,
+    "similarity": 1.0
+  },
+  {
+    "id": "07-tecnologia",
+    "expected": "Meu iPhone não liga. Quanto custa o diagnóstico e vocês apagam meus dados para consertar?",
+    "text": "Meu iPhone não liga. Quanto custa o diagnóstico e vocês apagam meus dados para consertar?",
+    "language": "pt",
+    "duration": 9.06,
+    "similarity": 1.0
+  },
+  {
+    "id": "08-floricultura",
+    "expected": "Quero mandar um Buquê Estação hoje. Vocês entregam no bairro Centro e podem colocar um cartão?",
+    "text": "Quero mandar um buquestação hoje. Vocês entregam no bairro centro e podem colocar um cartão.",
+    "language": "pt",
+    "duration": 8.65,
+    "similarity": 0.978
+  },
+  {
+    "id": "09-odontologia",
+    "expected": "Quero marcar uma avaliação. Ela tem valor e quanto tempo dura? Tenho medo de sentir dor.",
+    "text": "Quero marcar uma avaliação. Ela tem valor e quanto tempo dura. Tenho medo de sentir dor.",
+    "language": "pt",
+    "duration": 9.28,
+    "similarity": 0.989
+  },
+  {
+    "id": "10-cafeteria",
+    "expected": "O combo café e croissant tem opção sem leite? Posso reservar uma mesa para duas pessoas?",
+    "text": "O Combo Café e Croissant em opção sem leite. Posso reservar uma mesa para duas pessoas.",
+    "language": "pt",
+    "duration": 8.64,
+    "similarity": 0.971
+  },
+  {
+    "id": "11-farmacia-200",
+    "expected": "Vocês têm o creme hidratante CeraVe da foto? Quero confirmar preço e disponibilidade antes de pedir.",
+    "text": "Vocês têm o creme hidratante ser a via da foto. Quero confirmar preço e disponibilidade antes de pedir.",
+    "language": "pt",
+    "duration": 9.89,
+    "similarity": 0.956
+  }
+]

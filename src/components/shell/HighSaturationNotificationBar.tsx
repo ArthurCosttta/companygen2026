@@ -77,6 +77,11 @@ export function HighSaturationNotificationBar({
   className,
 }: HighSaturationNotificationBarProps) {
   const [queueExpanded, setQueueExpanded] = useState(false);
+  const [dismissedIds, setDismissedIds] = useState<string[]>([]);
+
+  const visibleNotifications = notifications.filter(
+    (n) => !dismissedIds.includes(String(n.eventId || n.id)),
+  );
 
   useEffect(() => {
     if (!queueExpanded) return;
@@ -88,17 +93,17 @@ export function HighSaturationNotificationBar({
   }, [queueExpanded]);
 
   useEffect(() => {
-    if (notifications.length <= 1 && queueExpanded) {
+    if (visibleNotifications.length <= 1 && queueExpanded) {
       setQueueExpanded(false);
     }
-  }, [notifications.length, queueExpanded]);
+  }, [visibleNotifications.length, queueExpanded]);
 
-  if (notifications.length === 0) {
+  if (visibleNotifications.length === 0) {
     return null;
   }
 
-  const head = notifications[0];
-  const queuedRest = notifications.slice(1);
+  const head = visibleNotifications[0];
+  const queuedRest = visibleNotifications.slice(1);
   const style = SEVERITY_CARD_STYLE[head.level] || SEVERITY_CARD_STYLE.NEW_MESSAGE_WAITING;
   const isUrgent = head.level === 'HUMAN_ESCALATION';
 
@@ -172,7 +177,11 @@ export function HighSaturationNotificationBar({
 
           <button
             type="button"
-            onClick={() => onAckEvent?.(head.eventId || head.id, 'ack', head)}
+            onClick={() => {
+              const dismissKey = String(head.eventId || head.id);
+              setDismissedIds((prev) => (prev.includes(dismissKey) ? prev : [...prev, dismissKey]));
+              onAckEvent?.(head.eventId || head.id, 'ack', head);
+            }}
             aria-label="Dispensar notificação"
             className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-transform hover:bg-white/10 hover:text-white active:scale-[0.98]"
           >

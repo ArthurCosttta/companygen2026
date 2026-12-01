@@ -84,7 +84,7 @@ function createInitialForm(product: CatalogProduct | null): ProductFormState {
   const itemType = product.itemType || 'produto_fisico';
   return {
     name: product.name || '',
-    priceText: formatCentsForInput(product.priceCents),
+    priceText: product.priceConfirmed === false ? '' : formatCentsForInput(product.priceCents),
     category: product.category || 'Geral',
     variation: product.variation || 'Padrão',
     stockText: String(Number.isFinite(product.stock) ? product.stock : 0),
@@ -317,8 +317,11 @@ export function ProductEditorDrawer({
     const finalImageUrl =
       persistedImageUrl || buildProductPlaceholderDataUri(cleanName, finalCategory, brandPrimaryColor);
 
+    const previousDefaultMolde = product ? buildDefaultMensagemMolde(product) : '';
     const resolvedMolde =
-      form.mensagemMolde.trim() ||
+      (form.mensagemMolde.trim() && form.mensagemMolde.trim() !== previousDefaultMolde
+        ? form.mensagemMolde.trim()
+        : '') ||
       buildDefaultMensagemMolde({
         name: cleanName,
         priceCents: parsedPriceCents,
@@ -327,7 +330,8 @@ export function ProductEditorDrawer({
         prazoOuDuracao: form.prazoOuDuracao.trim(),
       });
 
-    const resolvedActive = parsedStock === 0 ? false : form.active;
+    const tracksStock = form.itemType !== 'servico_agendado' && (product?.trackStock ?? true);
+    const resolvedActive = tracksStock && parsedStock === 0 ? false : form.active;
 
     const nextProduct: CatalogProduct = {
       id: internalCodes.id,
@@ -336,10 +340,12 @@ export function ProductEditorDrawer({
       category: finalCategory,
       description: finalDescription,
       priceCents: parsedPriceCents,
+      priceConfirmed: Boolean(form.priceText.trim()),
       variation: finalVariation,
       stock: parsedStock,
+      trackStock: tracksStock,
       lowStockThreshold: parsedLowStockThreshold,
-      autoPausedOutOfStock: parsedStock === 0 ? true : false,
+      autoPausedOutOfStock: tracksStock && parsedStock === 0,
       imageFocalPoint: form.imageFocalPoint,
       imageLowRes: form.imageLowRes,
       active: resolvedActive,
@@ -375,8 +381,8 @@ export function ProductEditorDrawer({
       showToast({
         type: 'success',
         message: isEdit
-          ? 'Produto atualizado na vitrine e no WhatsApp!'
-          : 'Produto publicado no catálogo e na vitrine!',
+          ? 'Item salvo. Atualize a vitrine para publicar a alteração.'
+          : 'Item salvo no catálogo. Atualize a vitrine para publicar.',
         durationMs: 2500,
       });
 
@@ -405,7 +411,7 @@ export function ProductEditorDrawer({
         title={isEdit ? `Editar ${product?.name || 'Produto'}` : 'Adicionar Novo Produto'}
         description={
           isEdit
-            ? 'Altere preço, estoque ou foto. Tudo é atualizado na vitrine e no WhatsApp.'
+            ? 'Altere os dados deste item. Depois, atualize a vitrine para publicar a mudança no site e no WhatsApp.'
             : 'Preencha os dados comerciais abaixo para exibir este item na sua loja.'
         }
         footer={
@@ -453,7 +459,7 @@ export function ProductEditorDrawer({
             <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#F59E0B]" aria-hidden="true" />
               <span>
-                Você alterou o preço de <strong>{formatCurrencyBRL(product.priceCents)}</strong> para{' '}
+                Você alterou o preço de <strong>{product.priceConfirmed === false ? 'Sob consulta' : formatCurrencyBRL(product.priceCents)}</strong> para{' '}
                 <strong>{formatCurrencyBRL(parsedPriceCents)}</strong>.
               </span>
             </div>
@@ -643,13 +649,12 @@ export function ProductEditorDrawer({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="product-price-input" className="block text-sm font-medium text-[#0F172A]">
-                Preço de Venda (R$) <span className="text-[#EF4444]">*</span>
+                Preço de Venda (R$) <span className="text-slate-500">· opcional</span>
               </label>
               <input
                 id="product-price-input"
                 type="text"
                 inputMode="decimal"
-                required
                 value={form.priceText}
                 onChange={(e) => setForm((prev) => ({ ...prev, priceText: e.target.value }))}
                 onBlur={() => setTouchedPrice(true)}
@@ -658,9 +663,9 @@ export function ProductEditorDrawer({
               />
               {touchedPrice && !isPriceValid ? (
                 <p className="text-xs font-medium text-[#EF4444]">
-                  Informe um preço válido (0 para Sob consulta).
+                  Informe um preço válido ou deixe vazio para Sob consulta.
                 </p>
-              ) : parsedPriceCents > 0 ? (
+              ) : form.priceText.trim() ? (
                 <p className="text-xs text-slate-500">
                   Será exibido como {formatCurrencyBRL(parsedPriceCents)}
                 </p>
@@ -671,7 +676,7 @@ export function ProductEditorDrawer({
               )}
             </div>
 
-            <div className="space-y-1.5">
+            {form.itemType !== 'servico_agendado' && <div className="space-y-1.5">
               <label htmlFor="product-stock-input" className="block text-sm font-medium text-[var(--cg-text)]">
                 Quantidade em Estoque
               </label>
@@ -709,7 +714,7 @@ export function ProductEditorDrawer({
               <p className="text-xs text-[var(--cg-text-muted)]">
                 Estoque atual e limite para alerta amarelo (zera = pausa automática).
               </p>
-            </div>
+            </div>}
           </div>
 
           {/* Categoria & Variação */}

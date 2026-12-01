@@ -1,24 +1,19 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { MotionConfig } from 'motion/react';
+import { LazyMotion, MotionConfig, domAnimation } from 'motion/react';
 import {
   AlertTriangle,
   LogOut,
   RefreshCw,
   ShieldAlert,
-  ShoppingBag,
   Sparkles,
   WifiOff,
 } from 'lucide-react';
 import {
-  BusinessProfileSchema,
-  createEmptyProfile,
   isValidProductionPhone,
   sanitizePhoneE164,
   type BusinessProfile,
-  type DashboardMetricsProjection,
 } from '@/schemas/profile.schema';
-import { sanitizeFormulaV9Document } from '@/schemas/formula-v9.schema';
 import {
   useClientMaturity,
 } from '@/hooks/useClientMaturity';
@@ -28,10 +23,10 @@ import {
 } from '@/hooks/useConnectionPhase';
 import { useHighSaturationNotifications } from '@/hooks/useHighSaturationNotifications';
 import { useNetworkAndDraftGuard } from '@/hooks/useNetworkAndDraftGuard';
+import { invalidateAndRecompileCg1 } from '@/hooks/useCgStorefrontCompiler';
 import { setWorkspaceUser } from '@/services/local-storage';
 import {
   loadBusinessProfile,
-  loadDashboardMetrics,
   recordStoreVisit,
   updateBusinessProfile,
   type ProfileSnapshot,
@@ -60,6 +55,11 @@ import {
   type SidebarTab,
 } from '@/components/shell';
 import { RouteErrorBoundary } from '@/components/ui/ErrorBoundary';
+import {
+  PublicStorefrontRoute,
+  readPublicStoreRouteTarget,
+  type PublicStoreRouteTarget,
+} from './PublicStorefrontRoute';
 import { lazyNamed } from '@/utils/chunk-recovery';
 import { isLowSpecEnabled, syncLowSpecClassOnHtml } from '@/utils/performance-mode';
 import { recordTelemetryBreadcrumb, updateTelemetryAppContext } from '@/utils/crash-telemetry';
@@ -68,7 +68,6 @@ import { HighSaturationNotificationBar } from '@/components/shell/HighSaturation
 import {
   ActionButton,
   CreditAlertCenterModal,
-  EmptyStateCard,
   SkeletonBlock,
   SkeletonTableRows,
   SupportTicketModal,
@@ -93,9 +92,9 @@ const OnboardingSynthesisStage = lazyNamed(
   'OnboardingSynthesisStage',
 );
 import type { CatalogProduct } from '@/schemas/profile.schema';
-const ArchetypeComposerView = lazyNamed(
-  () => import('@/components/views/studio'),
-  'ArchetypeComposerView',
+const Cg1StorefrontEditorView = lazyNamed(
+  () => import('@/components/views/storefront/Cg1StorefrontEditorView'),
+  'Cg1StorefrontEditorView',
 );
 import {
   buildStorePublicUrl,
@@ -114,10 +113,6 @@ const WhatsAppConnectionView = lazyNamed(
   () => import('@/components/views/whatsapp/WhatsAppConnectionView'),
   'WhatsAppConnectionView',
 );
-const OrdersKanbanView = lazyNamed(
-  () => import('@/components/views/orders'),
-  'OrdersKanbanView',
-);
 const SettingsView = lazyNamed(
   () => import('@/components/views/settings'),
   'SettingsView',
@@ -134,28 +129,6 @@ const CheckoutPlansView = lazyNamed(
 import { getDesktopBridge } from '@/hooks/useWebviewWhatsappResponder';
 
 type PreviewKind = 'preview' | 'public' | null;
-
-interface PublicStoreRouteTarget {
-  isPublicStore: boolean;
-  targetOwnerId: string;
-  targetSlug: string;
-}
-
-function readPublicStoreRouteTarget(): PublicStoreRouteTarget {
-  if (typeof window === 'undefined') {
-    return { isPublicStore: false, targetOwnerId: '', targetSlug: '' };
-  }
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const view = params.get('view')?.trim().toLowerCase();
-    const targetOwnerId = params.get('u')?.trim() || '';
-    const targetSlug = params.get('loja')?.trim() || '';
-    const isPublicStore = view === 'store' || Boolean(targetSlug);
-    return { isPublicStore, targetOwnerId, targetSlug };
-  } catch {
-    return { isPublicStore: false, targetOwnerId: '', targetSlug: '' };
-  }
-}
 
 function readInitialRoute(): 'access' | 'checkout' | null {
   if (typeof window === 'undefined') return null;
@@ -192,221 +165,6 @@ function readInitialPreviewKind(): PreviewKind {
     // Ignore malformed query strings
   }
   return null;
-}
-
-function PublicStorefrontRoute({
-  targetOwnerId,
-  targetSlug,
-}: {
-  targetOwnerId: string;
-  targetSlug: string;
-}) {
-  const lookupKey = targetOwnerId || targetSlug;
-  const isAdminPreview =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('adminPreview') === '1';
-  const [loading, setLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [publicProfile, setPublicProfile] = useState<BusinessProfile | null>(null);
-  const [isDraftStore, setIsDraftStore] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    async function loadPublicStore() {
-      if (!lookupKey) {
-        if (active) {
-          setErrorMessage('Vitrine pública não especificada.');
-          setLoading(false);
-        }
-        return;
-      }
-      setLoading(true);
-      setErrorMessage('');
-      try {
-        const endpoint = isAdminPreview
-          ? `/api/admin/users/${encodeURIComponent(lookupKey)}/storefront`
-          : `/api/public/store/${encodeURIComponent(lookupKey)}`;
-        const res = isAdminPreview
-          ? await authenticatedFetch(endpoint, { cache: 'no-store' })
-          : await fetch(endpoint, { cache: 'no-store' });
-        const payload = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-        if (!res.ok || !payload?.ok) {
-          throw new Error(String(payload?.error || 'Vitrine não encontrada ou ainda não publicada.'));
-        }
-        if (!active) return;
-
-        setIsDraftStore(Boolean(payload.draft));
-        const irData = (payload.formulasIr && typeof payload.formulasIr === 'object'
-          ? payload.formulasIr
-          : null) as Record<string, unknown> | null;
-        const prof = (payload.profile && typeof payload.profile === 'object'
-          ? payload.profile
-          : {}) as Record<string, unknown>;
-        const profBiz = (prof.business || {}) as Record<string, unknown>;
-        const profBrand = (prof.brand || {}) as Record<string, unknown>;
-        const profWa = (prof.whatsapp || {}) as Record<string, unknown>;
-        const profPay = (prof.payment || {}) as Record<string, unknown>;
-        const profDel = (prof.delivery || {}) as Record<string, unknown>;
-        const profCat = (prof.catalog || {}) as Record<string, unknown>;
-        const profPub = (prof.publishedStore || {}) as Record<string, unknown>;
-
-        const storeInfo = (irData?.storeInfo || {}) as Record<string, unknown>;
-        const designTokens = (irData?.designTokens || irData?.themeTokens || {}) as Record<string, unknown>;
-        const catalogList =
-          Array.isArray(profCat.products) && profCat.products.length > 0
-            ? profCat.products
-            : Array.isArray(irData?.catalog)
-              ? irData.catalog
-              : [];
-
-        const base = createEmptyProfile();
-        const rawModel = String(profBiz.businessModel || storeInfo.businessModel || '');
-        const businessModel =
-          rawModel === 'produtos' || rawModel === 'servicos' || rawModel === 'hibrido' || rawModel === 'sob_medida'
-            ? rawModel
-            : 'hibrido';
-
-        const hydratedBase = BusinessProfileSchema.parse({
-          ...base,
-          business: {
-            ...base.business,
-            name: String(profBiz.name || storeInfo.name || 'Vitrine Online'),
-            segment: String(profBiz.segment || storeInfo.segment || 'Geral'),
-            businessModel,
-            description: String(profBiz.description || storeInfo.description || ''),
-            address: String(profBiz.address || storeInfo.address || ''),
-            hours: String(profBiz.hours || storeInfo.hours || ''),
-          },
-          brand: {
-            ...base.brand,
-            logoUrl: String(profBrand.logoUrl || storeInfo.logoUrl || ''),
-            storefrontPhotoUrl: String(profBrand.storefrontPhotoUrl || storeInfo.storefrontPhotoUrl || ''),
-            primaryColor:
-              typeof profBrand.primaryColor === 'string' && profBrand.primaryColor
-                ? profBrand.primaryColor
-                : typeof designTokens.accent === 'string' && designTokens.accent
-                  ? designTokens.accent
-                  : base.brand.primaryColor,
-            accentColor:
-              typeof profBrand.accentColor === 'string' && profBrand.accentColor
-                ? profBrand.accentColor
-                : typeof designTokens.accent === 'string' && designTokens.accent
-                  ? designTokens.accent
-                  : base.brand.accentColor,
-          },
-          whatsapp: {
-            ...base.whatsapp,
-            connected: Boolean(profWa.phoneE164 || storeInfo.whatsappE164),
-            phoneE164: String(profWa.phoneE164 || storeInfo.whatsappE164 || ''),
-            displayPhone: String(profWa.displayPhone || profWa.phoneE164 || storeInfo.whatsappE164 || ''),
-          },
-          payment: {
-            ...base.payment,
-            pixDiscountPercent: Number(profPay.pixDiscountPercent ?? storeInfo.pixDiscountPercent ?? 0) || 0,
-          },
-          delivery: {
-            ...base.delivery,
-            defaultFeeCents: Number(profDel.defaultFeeCents || 0) || 0,
-          },
-          catalog: {
-            products: catalogList,
-          },
-          publishedStore: {
-            ...base.publishedStore,
-            published: !payload.draft,
-            publicSlug: String(profPub.publicSlug || targetSlug || lookupKey),
-          },
-          storeLayout: {
-            ...base.storeLayout,
-            ...(irData ? { formulasIr: irData } : {}),
-          },
-        });
-
-        const hydrated: BusinessProfile = irData
-          ? {
-              ...hydratedBase,
-              storeLayout: {
-                ...hydratedBase.storeLayout,
-                formulasIr: sanitizeFormulaV9Document(irData, hydratedBase),
-              },
-            }
-          : hydratedBase;
-        setPublicProfile(hydrated);
-      } catch (err) {
-        if (active) {
-          setErrorMessage(
-            err instanceof Error ? err.message : 'Não foi possível carregar esta vitrine.',
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void loadPublicStore();
-    return () => {
-      active = false;
-    };
-  }, [lookupKey, targetSlug, isAdminPreview]);
-
-  if (loading) {
-    return (
-      <main
-        className="flex min-h-dvh w-full items-center justify-center bg-[#F8FAFC] p-6"
-        role="status"
-        aria-label="Carregando vitrine"
-      >
-        <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-          <SkeletonBlock className="h-6 w-44" />
-          <SkeletonBlock className="h-4 w-64" />
-          <SkeletonBlock className="h-32 w-full" rounded="xl" />
-        </div>
-      </main>
-    );
-  }
-
-  if (errorMessage || !publicProfile) {
-    return (
-      <main className="flex min-h-dvh w-full items-center justify-center bg-[#F8FAFC] p-6">
-        <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
-          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
-            <ShoppingBag className="size-6" aria-hidden="true" />
-          </div>
-          <h1 className="text-lg font-bold text-[#0F172A]">Vitrine indisponível</h1>
-          <p className="text-sm text-slate-600">
-            {errorMessage || 'Não foi possível localizar a vitrine solicitada.'}
-          </p>
-        </div>
-      </main>
-    );
-  }
-
-  return (
-    <div data-testid="public-storefront-route" className="min-h-dvh w-full bg-[#F3F8FE] text-[#0F172A]">
-      {isAdminPreview ? (
-        <div
-          data-testid="admin-storefront-preview-banner"
-          className="sticky top-0 z-50 flex min-h-[40px] items-center justify-between gap-3 bg-[#DC2626] px-4 py-2 text-xs font-bold text-white shadow-sm"
-        >
-          <span>
-            Prévia Administrativa · {isDraftStore ? 'Loja em Rascunho (ainda não publicada)' : 'Loja Publicada ao Vivo'}
-          </span>
-          <span className="font-mono text-[11px] opacity-90">{lookupKey}</span>
-        </div>
-      ) : null}
-      <RouteErrorBoundary
-        routeName="Vitrine Pública"
-        onBack={() => {
-          window.location.href = '/';
-        }}
-      >
-        <CustomerStorefrontView
-          profile={publicProfile}
-          ownerId={lookupKey}
-          mode="public"
-        />
-      </RouteErrorBoundary>
-    </div>
-  );
 }
 
 export function App() {
@@ -631,10 +389,7 @@ export function App() {
     );
   }
 
-  const isPublicStoreVisitorOrCrossTenant =
-    publicStoreRoute.isPublicStore &&
-    user !== undefined &&
-    (!user || (Boolean(publicStoreRoute.targetOwnerId) && user.id !== publicStoreRoute.targetOwnerId));
+  const isPublicStoreVisitorOrCrossTenant = publicStoreRoute.isPublicStore && user !== undefined;
 
   if (isPublicStoreVisitorOrCrossTenant) {
     return (
@@ -648,28 +403,30 @@ export function App() {
   }
 
   return (
-    <MotionConfig reducedMotion={lowSpecActive ? 'always' : 'user'}>
-      <ToastProvider>
-        <CreditAlertCenterModal onOpenPlans={() => setCurrentRoute('checkout')} />
-        {user === undefined ? (
-          <main
-            className="flex min-h-dvh w-full items-center justify-center bg-[#F8FAFC] p-6"
-            role="status"
-            aria-label="Validando sessão"
-          >
-            <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <SkeletonBlock className="h-6 w-40" />
-              <SkeletonBlock className="h-4 w-64" />
-              <SkeletonBlock className="h-12 w-full" rounded="xl" />
-            </div>
-          </main>
-        ) : preAuthMaturity.maturityState === 'ESTADO_0' || !user ? (
-          <AuthFlowView />
-        ) : (
-          <StudioApp key={user.id} user={user} />
-        )}
-      </ToastProvider>
-    </MotionConfig>
+    <LazyMotion features={domAnimation}>
+      <MotionConfig reducedMotion={lowSpecActive ? 'always' : 'user'}>
+        <ToastProvider>
+          <CreditAlertCenterModal onOpenPlans={() => setCurrentRoute('checkout')} />
+          {user === undefined ? (
+            <main
+              className="flex min-h-dvh w-full items-center justify-center bg-[#F8FAFC] p-6"
+              role="status"
+              aria-label="Validando sessão"
+            >
+              <div className="w-full max-w-md space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+                <SkeletonBlock className="h-6 w-40" />
+                <SkeletonBlock className="h-4 w-64" />
+                <SkeletonBlock className="h-12 w-full" rounded="xl" />
+              </div>
+            </main>
+          ) : preAuthMaturity.maturityState === 'ESTADO_0' || !user ? (
+            <AuthFlowView />
+          ) : (
+            <StudioApp key={user.id} user={user} />
+          )}
+        </ToastProvider>
+      </MotionConfig>
+    </LazyMotion>
   );
 }
 
@@ -681,8 +438,6 @@ function StudioApp({ user }: { user: User }) {
   const [bannedReason, setBannedReason] = useState('');
   const inviteRedeemAttemptedRef = useRef(false);
   const [profileSnap, setProfileSnap] = useState<ProfileSnapshot | null>(null);
-  const [dashboard, setDashboard] = useState<DashboardMetricsProjection | null>(null);
-  const [dashboardLoading, setDashboardLoading] = useState(false);
 
   const [activeTab, setActiveTab] = useState<SidebarTab>('store');
   const [previewKind, setPreviewKind] = useState<PreviewKind>(() => readInitialPreviewKind());
@@ -715,7 +470,7 @@ function StudioApp({ user }: { user: User }) {
     clientJobId: string;
     profile: BusinessProfile;
     seedProducts: CatalogProduct[];
-    nicheSearchQuery?: string;
+    options: IgnitionSubmissionPayload;
   } | null>(null);
   const [helpTopic, setHelpTopic] = useState<OnboardingHelpTopic | null>(null);
   const visitRecordedRef = useRef(false);
@@ -774,6 +529,15 @@ function StudioApp({ user }: { user: User }) {
     }
   }, [isDarkMode]);
 
+  useEffect(() => {
+    const syncFromDom = () => {
+      const next = document.documentElement.classList.contains('dark');
+      setIsDarkMode((prev) => (prev === next ? prev : next));
+    };
+    window.addEventListener('companygen:theme-change', syncFromDom);
+    return () => window.removeEventListener('companygen:theme-change', syncFromDom);
+  }, []);
+
   const handleLogout = useCallback(() => {
     setIsAdmin(false);
     setActiveTab('store');
@@ -802,19 +566,7 @@ function StudioApp({ user }: { user: User }) {
     } catch {}
   }, [user.id]);
 
-  const refreshDashboard = useCallback(async () => {
-    setDashboardLoading(true);
-    try {
-      const data = await loadDashboardMetrics(user.id);
-      setDashboard(data);
-    } catch {
-      // Keep previous dashboard snapshot on transient failure
-    } finally {
-      setDashboardLoading(false);
-    }
-  }, [user.id]);
-
-  // Initial load: profile + dashboard
+  // Initial load: profile
   useEffect(() => {
     let active = true;
     setLoadError('');
@@ -828,7 +580,6 @@ function StudioApp({ user }: { user: User }) {
           visitRecordedRef.current = true;
           void recordStoreVisit(user.id);
         }
-        void refreshDashboard();
       })
       .catch((err) => {
         if (active) {
@@ -841,7 +592,7 @@ function StudioApp({ user }: { user: User }) {
     return () => {
       active = false;
     };
-  }, [user.id, loadVersion, refreshDashboard]);
+  }, [user.id, loadVersion]);
 
   // Carrega saldo de créditos IA e resgata automaticamente código de acesso validado
   useEffect(() => {
@@ -1195,7 +946,6 @@ function StudioApp({ user }: { user: User }) {
     void syncConnectedWhatsappProfile(activeConnection, user.id)
       .then((saved) => {
         setProfileSnap(saved);
-        void refreshDashboard();
       })
       .catch(() => {
         // Polling retries automatically if worker profile is not ready yet
@@ -1203,7 +953,7 @@ function StudioApp({ user }: { user: User }) {
       .finally(() => {
         if (whatsappProfileSync.current === syncKey) whatsappProfileSync.current = '';
       });
-  }, [browserWhatsapp, profileSnap, user.id, whatsapp, refreshDashboard]);
+  }, [browserWhatsapp, profileSnap, user.id, whatsapp]);
 
   // Sync URL popstate for ?preview=vitrine / ?view=store
   useEffect(() => {
@@ -1258,17 +1008,40 @@ function StudioApp({ user }: { user: User }) {
   const handleProfileUpdated = useCallback(
     (snap: ProfileSnapshot) => {
       setProfileSnap(snap);
-      void refreshDashboard();
+      if (snap?.profile?.onboarding?.storeGenerated && user?.id) {
+        void invalidateAndRecompileCg1(user.id);
+        return;
+      }
+      try {
+        window.dispatchEvent(new CustomEvent('companygen:cg1-state-refresh'));
+      } catch {}
     },
-    [refreshDashboard],
+    [user?.id],
   );
 
-  const enterPreview = useCallback((kind: Exclude<PreviewKind, null> = 'preview') => {
+  useEffect(() => {
+    const onRemoteProfile = (ev: Event) => {
+      const prof = (ev as CustomEvent)?.detail;
+      if (prof && typeof prof === 'object') {
+        setProfileSnap((prev) =>
+          prev
+            ? { ...prev, revision: prev.revision + 1, profile: { ...prev.profile, ...prof } }
+            : prev,
+        );
+      }
+    };
+    window.addEventListener('companygen:profile-updated-remote', onRemoteProfile);
+    return () => window.removeEventListener('companygen:profile-updated-remote', onRemoteProfile);
+  }, []);
+
+  const enterPreview = useCallback((kind: Exclude<PreviewKind, null> = 'preview', pageSlug?: string) => {
     setPreviewKind(kind);
     if (typeof window !== 'undefined') {
       try {
         const url = new URL(window.location.href);
         url.searchParams.set('preview', 'vitrine');
+        if (pageSlug) url.searchParams.set('page', pageSlug);
+        else url.searchParams.delete('page');
         window.history.replaceState({}, '', url.toString());
       } catch {
         // Ignore history errors
@@ -1282,6 +1055,7 @@ function StudioApp({ user }: { user: User }) {
       try {
         const url = new URL(window.location.href);
         url.searchParams.delete('preview');
+        url.searchParams.delete('page');
         url.searchParams.delete('view');
         url.searchParams.delete('u');
         url.searchParams.delete('loja');
@@ -1296,6 +1070,10 @@ function StudioApp({ user }: { user: User }) {
 
   const handleStartSynthesis = useCallback(
     async (payload: IgnitionSubmissionPayload) => {
+      const confirmedItems = (payload.pipelineInput as { catalogoConfirmado?: unknown[] } | undefined)?.catalogoConfirmado;
+      if (!payload.importedProducts?.length || !confirmedItems?.length || confirmedItems.length !== payload.importedProducts.length) {
+        throw new Error('O catálogo confirmado está vazio ou incompleto. Revise os itens antes de construir a loja.');
+      }
       const savedSnap = await updateBusinessProfile(
         (draft) => {
           const alreadyOperational = Boolean(
@@ -1357,27 +1135,12 @@ function StudioApp({ user }: { user: User }) {
       );
 
       handleProfileUpdated(savedSnap);
-      try {
-        window.sessionStorage.setItem(
-          `cg_ignition_opts_${payload.clientJobId}`,
-          JSON.stringify({
-            layoutArchetype: payload.layoutArchetype,
-            addons: payload.addons,
-            briefAnswers: payload.briefAnswers,
-            questionsJson: payload.questionsJson,
-            estimatedCredits: payload.estimatedCredits,
-            extraPages: payload.extraPages || [],
-          }),
-        );
-      } catch {
-        // Ignore sessionStorage restrictions
-      }
       setIgnitionDraftSnapshot(payload);
       setSynthesisCtx({
         clientJobId: payload.clientJobId,
         profile: savedSnap.profile,
         seedProducts: payload.importedProducts,
-        nicheSearchQuery: payload.nicheSearchQuery,
+        options: payload,
       });
       setOnboardingStage('synthesis');
     },
@@ -1392,6 +1155,8 @@ function StudioApp({ user }: { user: User }) {
       }
       clearExpressFichaDraft(user.id);
       try {
+        localStorage.removeItem(`cg_ignition_wizard_draft_${user.id}`);
+        localStorage.removeItem(`cg_build_job_${user.id}`);
         sessionStorage.setItem(`cg_post_onboarding_tips_${user.id}`, '1');
       } catch {}
       setOnboardingStage('none');
@@ -1399,10 +1164,14 @@ function StudioApp({ user }: { user: User }) {
       setIgnitionDraftSnapshot(null);
       showToast({
         type: 'success',
-        message: 'Vitrine publicada! Veja as sugestões da IA no painel para os próximos passos.',
+        message: result.generatedBy === 'pipeline' ? 'Vitrine, telas extras e Pack WhatsApp prontos para revisar e baixar.' : 'Vitrine publicada! Veja as sugestões da IA no painel para os próximos passos.',
         durationMs: 4200,
       });
-      enterPreview('preview');
+      if (result.generatedBy === 'pipeline') {
+        setArchetypeComposerOpen(true);
+      } else {
+        enterPreview('preview');
+      }
     },
     [enterPreview, handleProfileUpdated, showToast, user.id],
   );
@@ -1416,12 +1185,9 @@ function StudioApp({ user }: { user: User }) {
       if (tab !== 'store') {
         setOnboardingStage('none');
       }
-      if (tab === 'dashboard') {
-        void refreshDashboard();
-      }
       setActiveTab(tab);
     },
-    [isAdmin, refreshDashboard],
+    [isAdmin],
   );
 
   useEffect(() => {
@@ -1452,13 +1218,6 @@ function StudioApp({ user }: { user: User }) {
       });
     },
   });
-
-  const pendingOrdersCount = useMemo(() => {
-    const list = dashboard?.recentOrders ?? [];
-    return list.filter(
-      (o) => o.status === 'aguardando_dados' || o.status === 'aguardando_pagamento',
-    ).length;
-  }, [dashboard?.recentOrders]);
 
   // Error recovery fallback
   if (loadError) {
@@ -1547,7 +1306,6 @@ function StudioApp({ user }: { user: User }) {
   }
 
   const profile: BusinessProfile = profileSnap.profile;
-  const revision = profileSnap.revision;
   const storeName = profile.business.name.trim() || 'Minha Loja';
   const isCatalogEmpty = maturity.isCatalogEmpty;
   const isStoreOperationReady =
@@ -1568,8 +1326,12 @@ function StudioApp({ user }: { user: User }) {
     isStoreOperationReady &&
     !showFullScreenOnboarding &&
     !archetypeComposerOpen &&
-    (activeTab === 'store' || activeTab === 'whatsapp' || activeTab === 'dashboard' || activeTab === 'settings');
-  const hideLegacyChrome = showFullScreenOnboarding || showEditorialStoreCanvas || showSharedFloatingTopPill;
+    (activeTab === 'store' || activeTab === 'whatsapp' || activeTab === 'settings');
+  const hideLegacyChrome =
+    showFullScreenOnboarding ||
+    showEditorialStoreCanvas ||
+    showSharedFloatingTopPill ||
+    archetypeComposerOpen;
 
   return (
     <div
@@ -1641,13 +1403,14 @@ function StudioApp({ user }: { user: User }) {
             ownerId={user.id}
             mode={previewKind}
             runtimeStatus={runtimeStatus}
+            creditBalance={creditBalance}
+            onOpenCheckout={openCheckoutRoute}
             onBackToAdmin={exitPreview}
             onGoToOrders={() => {
               exitPreview();
-              setActiveTab('dashboard');
+              setActiveTab('store');
             }}
             onProfileUpdated={handleProfileUpdated}
-            onOrderCreated={() => void refreshDashboard()}
             onUploadProductImage={
               previewKind === 'preview'
                 ? async (productId, file) => {
@@ -1665,6 +1428,7 @@ function StudioApp({ user }: { user: User }) {
                       user.id,
                     );
                     handleProfileUpdated(snap);
+                    void invalidateAndRecompileCg1(user.id);
                   }
                 : undefined
             }
@@ -1701,6 +1465,7 @@ function StudioApp({ user }: { user: User }) {
                       user.id,
                     );
                     handleProfileUpdated(snap);
+                    void invalidateAndRecompileCg1(user.id);
                   }
                 : undefined
             }
@@ -1731,7 +1496,6 @@ function StudioApp({ user }: { user: User }) {
             onSelectTab={handleSelectTab}
             onOpenSupport={() => setSupportModalOpen(true)}
             connectionPhaseInfo={connectionPhaseInfo}
-            pendingOrdersCount={pendingOrdersCount}
             waitingHumanCount={notificationsState.waitingHumanCount}
             isAdmin={isAdmin}
             onLogout={handleLogout}
@@ -1817,10 +1581,19 @@ function StudioApp({ user }: { user: User }) {
             <FloatingTopPill
               activeTab={activeTab}
               onSelectTab={handleSelectTab}
+              onPrefetchTab={(tab) => {
+                if (tab === 'whatsapp') void import('@/components/views/whatsapp/WhatsAppConnectionView');
+                else if (tab === 'settings') void import('@/components/views/settings');
+                else if (tab === 'admin') void import('@/components/views/admin/AdminConsoleView');
+                else if (tab === 'store') void import('@/components/views/storefront/EditorialStoreControlView');
+              }}
               onOpenVitrine={() => enterPreview('preview')}
+              onPrefetchVitrine={() => {
+                void import('@/components/views/storefront/CustomerStorefrontView');
+              }}
               isOnline={Boolean(profile.publishedStore?.published)}
+              whatsappConnected={connectionPhaseInfo.isLiveReady}
               isAdmin={isAdmin}
-              pendingOrdersCount={pendingOrdersCount}
               waitingHumanCount={notificationsState.waitingHumanCount}
               creditBalance={creditBalance}
               onOpenCheckout={openCheckoutRoute}
@@ -1843,7 +1616,7 @@ function StudioApp({ user }: { user: User }) {
                 clientJobId={synthesisCtx.clientJobId}
                 initialProfile={synthesisCtx.profile}
                 seedProducts={synthesisCtx.seedProducts}
-                nicheSearchQuery={synthesisCtx.nicheSearchQuery}
+                synthesisOptions={synthesisCtx.options}
                 onCompleted={handleSynthesisCompleted}
                 onBackToIgnition={() => {
                   setSynthesisCtx(null);
@@ -1870,33 +1643,29 @@ function StudioApp({ user }: { user: User }) {
                 }
               />
             ) : archetypeComposerOpen ? (
-              <div className="h-full min-h-[70vh] w-full">
-                <ArchetypeComposerView
-                  profile={profile}
-                  ownerId={user.id}
-                  creditBalance={creditBalance}
-                  onCreditBalanceChange={setCreditBalance}
-                  onProfileUpdated={handleProfileUpdated}
-                  onBackToDashboard={() => setArchetypeComposerOpen(false)}
-                  onOpenPreviewScreen={() => {
-                    setArchetypeComposerOpen(false);
-                    enterPreview('preview');
-                  }}
-                />
-              </div>
+              <Cg1StorefrontEditorView
+                profile={profile}
+                ownerId={user.id}
+                creditBalance={creditBalance}
+                onProfileUpdated={handleProfileUpdated}
+                onOpenCheckout={openCheckoutRoute}
+                onBackToDashboard={() => setArchetypeComposerOpen(false)}
+                onOpenPreviewScreen={() => {
+                  setArchetypeComposerOpen(false);
+                  enterPreview('preview');
+                }}
+              />
             ) : (
               <EditorialStoreControlView
                 profile={profile}
-                dashboard={dashboard}
                 ownerId={user.id}
                 whatsappConnected={connectionPhaseInfo.isLiveReady}
-                pendingOrdersCount={pendingOrdersCount}
                 waitingHumanCount={notificationsState.waitingHumanCount}
                 creditBalance={creditBalance}
                 hideTopPill={showSharedFloatingTopPill}
                 isAdmin={isAdmin}
                 onSelectTab={handleSelectTab}
-                onOpenVitrine={() => enterPreview('preview')}
+                onOpenVitrine={(pageSlug) => enterPreview('preview', pageSlug)}
                 onOpenArchetypeComposer={() => setArchetypeComposerOpen(true)}
                 onOpenCheckout={openCheckoutRoute}
                 onRedoOnboarding={() => setOnboardingStage('ignition')}
@@ -1955,45 +1724,12 @@ function StudioApp({ user }: { user: User }) {
                 onStatusChange={setWhatsapp}
                 onBrowserIdentity={setBrowserWhatsapp}
                 notificationState={notificationsState}
-                onNavigateOrders={() => handleSelectTab('dashboard')}
               />
             </div>
           </div>
           ) : null}
 
-          {/* TAB 3: Pedidos */}
-          {activeTab === 'dashboard' && (
-            <div className="h-full min-h-0">
-              {!isStoreOperationReady ? (
-                <div className="p-4 sm:p-8">
-                  <EmptyStateCard
-                    icon={<ShoppingBag className="size-7" />}
-                    title="Seus pedidos aparecerão aqui"
-                    description="Complete os dados iniciais da loja em Minha Loja para liberar o painel de pedidos e vendas."
-                    ctaLabel="Completar Minha Loja"
-                    onCta={() => {
-                      setActiveTab('store');
-                      setOnboardingStage('ignition');
-                    }}
-                  />
-                </div>
-              ) : (
-                <OrdersKanbanView
-                  profile={profile}
-                  revision={revision}
-                  dashboard={dashboard}
-                  d1Funnel={notificationsState.d1Funnel}
-                  owner={user.id}
-                  loading={dashboardLoading}
-                  storeUrl={buildStorePublicUrl(profile, user.id)}
-                  onRefresh={refreshDashboard}
-                  onDashboardChange={setDashboard}
-                />
-              )}
-            </div>
-          )}
-
-          {/* TAB 4: Ajustes */}
+          {/* TAB 3: Ajustes */}
           {activeTab === 'settings' && (
             <SettingsView
               profile={profile}
@@ -2105,13 +1841,12 @@ function StudioApp({ user }: { user: User }) {
           activeTab={activeTab}
           isOnboarding={showFullScreenOnboarding}
           storeName={storeName}
+          publicStoreUrl={buildStorePublicUrl(profile, user.id)}
           creditBalance={creditBalance}
           onOpenSupport={() => setSupportModalOpen(true)}
+          onOpenPreview={() => enterPreview('preview')}
           onNavigateTab={(tab) => handleSelectTab(tab)}
-          onRefreshData={() => {
-            setLoadVersion((v) => v + 1);
-            void refreshDashboard();
-          }}
+          onRefreshData={() => setLoadVersion((v) => v + 1)}
         />
       ) : null}
     </div>

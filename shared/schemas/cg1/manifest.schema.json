@@ -1,0 +1,484 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "manifest.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "cg/1.0"
+    },
+    "storeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "briefRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "catalogRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "sectionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "primaryAction": {
+            "enum": [
+              "browse",
+              "detail",
+              "kit",
+              "checklist",
+              "budget",
+              "compare",
+              "hotspots",
+              "quote",
+              "booking",
+              "contact",
+              "location"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sectionIds",
+          "primaryAction"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "assetKey": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "sectionId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "role": {
+            "enum": [
+              "logo",
+              "product",
+              "gallery",
+              "hero",
+              "background",
+              "category",
+              "editorial",
+              "subject",
+              "facade",
+              "illustration",
+              "texture",
+              "decoration"
+            ]
+          },
+          "ratioDesktop": {
+            "type": "string",
+            "pattern": "^(measured|[1-9][0-9]*:[1-9][0-9]*)$"
+          },
+          "ratioMobile": {
+            "type": "string",
+            "pattern": "^(measured|[1-9][0-9]*:[1-9][0-9]*)$"
+          },
+          "fit": {
+            "enum": [
+              "contain",
+              "cover"
+            ]
+          },
+          "requiredForPublication": {
+            "type": "boolean"
+          },
+          "brief": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "composition": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "light": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "background": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "negativeSpace": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              "transparent": {
+                "type": "boolean"
+              },
+              "avoid": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "minItems": 0
+              },
+              "prompt": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              }
+            },
+            "required": [
+              "subject",
+              "composition",
+              "light",
+              "background",
+              "negativeSpace",
+              "transparent",
+              "avoid",
+              "prompt"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "assetKey",
+          "sectionId",
+          "role",
+          "ratioDesktop",
+          "ratioMobile",
+          "fit",
+          "requiredForPublication",
+          "brief"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "grids": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "sectionId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "selector": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "all",
+                  "category",
+                  "skus"
+                ]
+              },
+              "ids": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "minItems": 0,
+                "uniqueItems": true
+              },
+              "limit": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 500
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "ids",
+              "limit"
+            ],
+            "additionalProperties": false
+          },
+          "stage": {
+            "enum": [
+              "paper",
+              "fabric",
+              "acrylic",
+              "wood",
+              "tray",
+              "neutral",
+              "custom"
+            ]
+          },
+          "ratio": {
+            "enum": [
+              "1:1",
+              "4:5"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "cart_whatsapp",
+              "whatsapp_direct"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sectionId",
+          "selector",
+          "stage",
+          "ratio",
+          "mode"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "controls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "sectionId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "kind": {
+            "enum": [
+              "select",
+              "picker",
+              "kit",
+              "checklist",
+              "budget",
+              "compare",
+              "hotspots",
+              "booking",
+              "faq",
+              "location",
+              "contact",
+              "service"
+            ]
+          },
+          "binding": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "selector": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "all",
+                      "category",
+                      "skus"
+                    ]
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "minItems": 0,
+                    "uniqueItems": true
+                  },
+                  "limit": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 500
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "ids",
+                  "limit"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                }
+              },
+              "required": [
+                "value",
+                "label"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 240
+                },
+                "selector": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "all",
+                        "category",
+                        "skus"
+                      ]
+                    },
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "minItems": 0,
+                      "uniqueItems": true
+                    },
+                    "limit": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 500
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "ids",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "selector"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0
+          },
+          "motion": {
+            "enum": [
+              "press",
+              "select",
+              "filter",
+              "detail",
+              "sheet",
+              "assemble",
+              "reveal",
+              "highlight"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sectionId",
+          "kind",
+          "binding",
+          "selector",
+          "options",
+          "slots",
+          "motion"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "storeId",
+    "briefRevision",
+    "catalogRevision",
+    "pages",
+    "placements",
+    "grids",
+    "controls"
+  ],
+  "additionalProperties": false
+}

@@ -8,6 +8,7 @@ import {
   createBurstDebounceAccumulator,
   type BurstDebounceItem,
 } from '../../shared/sofia/debounce-accumulator.mjs';
+import { makeTraceStep, type MediaTraceStep } from './whatsapp-media/make-trace-step';
 
 export { createBurstDebounceAccumulator, type BurstDebounceItem };
 
@@ -51,12 +52,13 @@ export interface DesktopWhatsappBridge {
     chatPhone?: string;
     isSelfChat?: boolean;
     msgKey?: string;
+    msgKeys?: string[];
     text?: string;
     hasAudio?: boolean;
     hasImage?: boolean;
     imgMsgKey?: string;
     items?: Array<{
-      kind: 'text' | 'audio' | 'image' | 'text_image';
+      kind: 'text' | 'audio' | 'image' | 'text_image' | 'document' | 'video' | 'sticker';
       hasAudio?: boolean;
       hasImage?: boolean;
       imgMsgKey?: string;
@@ -70,6 +72,7 @@ export interface DesktopWhatsappBridge {
     missingSelector?: string;
     error?: string;
   }>;
+  settleWhatsAppMessage?: (payload: { msgKeys: string[]; terminal: boolean }) => Promise<{ ok?: boolean }>;
   extractWhatsAppAudio?: (payload: { msgKey?: string }) => Promise<{
     ok?: boolean;
     audioBase64?: string;
@@ -86,16 +89,29 @@ export interface DesktopWhatsappBridge {
     height?: number;
     sizeBytes?: number;
     reason?: string;
+    debug?: string;
   }>;
+  transcribeLocalAudio?: (payload: {
+    audioBase64?: string;
+    mimeType?: string;
+    durationSeconds?: number;
+  }) => Promise<{ ok?: boolean; transcript?: string; reason?: string; provider?: string }>;
+  describeLocalImage?: (payload: {
+    imageBase64?: string;
+    question?: string;
+  }) => Promise<{ ok?: boolean; description?: string; reason?: string; model?: string }>;
   repairWhatsAppWebview?: () => Promise<{ ok?: boolean; preservedSession?: boolean; reason?: string }>;
   sendWhatsAppReply?: (payload: {
     chatTitle?: string;
     text: string;
     replyParts?: string[];
     mediaItems?: Array<{ url: string; caption?: string; productName?: string }>;
+    replyAudioBase64?: string;
+    replyAudioMime?: string;
     typingDurationMs?: number;
+    fastReply?: boolean;
     replyJobId?: string;
-  }) => Promise<{ ok?: boolean; method?: string; mediaSentCount?: number; error?: string }>;
+  }) => Promise<{ ok?: boolean; uncertain?: boolean; method?: string; mediaSentCount?: number; error?: string }>;
   logoutWhatsAppWebview?: () => Promise<{ ok?: boolean }>;
   showWindow?: (tab?: string) => Promise<{ ok?: boolean }>;
   quitApp?: () => Promise<{ ok?: boolean }>;
@@ -331,8 +347,9 @@ export function useWebviewWhatsappResponder({
       }
     };
 
-    const pendingBurstImages = new Map<string, string>();
     const pendingBurstAudioFailed = new Map<string, boolean>();
+    const pendingBurstWasAudio = new Map<string, boolean>();
+    const recentImageByChat = new Map<string, { description: string; seenAt: number }>();
 
     const processCustomerBurst = async (
       chatDedupKey: string,
@@ -342,8 +359,12 @@ export function useWebviewWhatsappResponder({
         chatPhone: string;
         isSelfChat: boolean;
         lastMsgDedupeKey: string;
-        imageBase64?: string;
+        msgKeys?: string[];
+        imageFailed?: boolean;
         audioFailed?: boolean;
+        inputWasAudio?: boolean;
+        audioFailureReason?: string;
+        mediaTrace?: MediaTraceStep[];
       },
     ) => {
       if (!live || sharedHumanPausedKeys.has(chatDedupKey)) return;
@@ -351,11 +372,26 @@ export function useWebviewWhatsappResponder({
       sharedInFlightChatKeys.add(chatDedupKey);
 
       const { chatTitle, chatPhone, isSelfChat, lastMsgDedupeKey } = meta;
-      const burstImageBase64 = meta.imageBase64 || pendingBurstImages.get(chatDedupKey) || '';
+      const normalizedQuestion = normalizeEchoText(mergedText);
+      const refersToRecentPhoto = /\b(?:o que e|que e|o que tem|e agora|isso|essa foto|esta foto|essa imagem|esta imagem|que objeto|qual objeto)\b/.test(normalizedQuestion);
+      const priorImage = recentImageByChat.get(chatDedupKey);
+      const currentDescription = String(mergedText).match(/\[(?:Descrição visual da foto enviada|Imagem identificada)\]:\s*"([^"]+)"/i)?.[1] || '';
+      if (currentDescription) {
+        recentImageByChat.set(chatDedupKey, { description: currentDescription, seenAt: Date.now() });
+        if (recentImageByChat.size > 4) {
+          const oldest = recentImageByChat.keys().next().value;
+          if (oldest) recentImageByChat.delete(oldest);
+        }
+      }
+      const contextualText = !meta.imageFailed && !currentDescription && refersToRecentPhoto && priorImage && Date.now() - priorImage.seenAt < 2 * 60_000
+        ? `${mergedText}\n[Imagem identificada]: "${priorImage.description}"`
+        : mergedText;
       const burstAudioFailed = Boolean(meta.audioFailed || pendingBurstAudioFailed.get(chatDedupKey));
-      pendingBurstImages.delete(chatDedupKey);
+      const burstWasAudio = Boolean(meta.inputWasAudio || pendingBurstWasAudio.get(chatDedupKey));
       pendingBurstAudioFailed.delete(chatDedupKey);
+      pendingBurstWasAudio.delete(chatDedupKey);
 
+      let settle: ((terminal: boolean, state: 'entregue' | 'falha_recuperavel' | 'encerrada_sem_resposta', traceId?: string, reason?: string) => Promise<void>) | null = null;
       try {
         setStatus((prev) => ({
           ...prev,
@@ -383,10 +419,23 @@ export function useWebviewWhatsappResponder({
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-')
           .replace(/^-|-$/g, '') || 'cliente';
-        const resolvedCustomerPhone = chatPhone || (isSelfChat ? phoneE164 || '' : '');
+        const resolvedCustomerPhone = String(chatPhone || (isSelfChat ? phoneE164 || '' : '')).replace(/\D/g, '');
         const resolvedCustomerJid = resolvedCustomerPhone
           ? `${resolvedCustomerPhone}@s.whatsapp.net`
           : `wv:${fallbackTitleSlug}`;
+      const threadKey = isSelfChat ? 'wv:self-chat' : resolvedCustomerPhone || resolvedCustomerJid;
+      const msgKey = String(meta.msgKeys?.at(-1) || lastMsgDedupeKey.split('::').at(-1) || '');
+      settle = async (terminal: boolean, state: 'entregue' | 'falha_recuperavel' | 'encerrada_sem_resposta', traceId = '', reason = '') => {
+        if (userId) {
+          for (const key of meta.msgKeys?.length ? meta.msgKeys : [msgKey]) {
+            await authenticatedFetch('/api/whatsapp/ai/message-job', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ threadKey, msgKey: key, state, traceId, reason }),
+            }, userId).catch(() => null);
+          }
+        }
+        try { await bridge.settleWhatsAppMessage?.({ msgKeys: meta.msgKeys?.length ? meta.msgKeys : [msgKey], terminal }); } catch {}
+      };
 
         const aiRes = await authenticatedFetch(
           '/api/whatsapp/ai/simulate-or-reply',
@@ -398,9 +447,14 @@ export function useWebviewWhatsappResponder({
               customerPhone: resolvedCustomerPhone,
               customerJid: resolvedCustomerJid,
               isSelfChat: Boolean(isSelfChat),
-              messageText: mergedText,
-              ...(burstImageBase64 ? { imageBase64: burstImageBase64 } : {}),
+              messageText: contextualText,
+              msgKey,
+              msgKeys: meta.msgKeys || [msgKey],
+              mediaTrace: meta.mediaTrace || [],
+              ...(meta.imageFailed ? { imageFailed: true } : {}),
               ...(burstAudioFailed ? { audioFailed: true } : {}),
+              ...(burstWasAudio ? { inputWasAudio: true } : {}),
+              ...(meta.audioFailureReason ? { audioFailureReason: meta.audioFailureReason } : {}),
               mode: 'live_whatsapp',
               source: 'electron_webview',
             }),
@@ -414,6 +468,11 @@ export function useWebviewWhatsappResponder({
           replyText?: string;
           replyParts?: string[];
           mediaItems?: Array<{ url: string; caption?: string; productName?: string }>;
+          replyAudioBase64?: string;
+          replyAudioMime?: string;
+          modelUsed?: string;
+          traceId?: string;
+          alreadyDelivered?: boolean;
           autoReplySuppressed?: boolean;
           suppressionReason?: string;
           cooldownSeconds?: number;
@@ -427,9 +486,22 @@ export function useWebviewWhatsappResponder({
           error?: string;
         } | null;
 
+        const recordDelivery = async (status: 'ok' | 'error', output: string, reason = '') => {
+          if (!userId || !aiJson?.traceId) return;
+          await authenticatedFetch('/api/whatsapp/ai/trace-event', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ traceId: aiJson.traceId, step: makeTraceStep({
+              stage: 'whatsapp_delivery', kind: 'text', messageKey: lastMsgDedupeKey,
+              input: String(aiJson.replyText || '').slice(0, 800), output, status, reason,
+              provider: 'whatsapp_webview',
+            }) }),
+          }, userId).catch(() => {});
+        };
+
         if (!live) return;
 
         if (aiRes.status === 402) {
+          await settle(false, 'falha_recuperavel', aiJson?.traceId, 'insufficient_credits');
           pausedByCredits = true;
           const errText = aiJson?.error || 'Créditos de IA esgotados. Recarregue para continuar respondendo.';
           setStatus((prev) => ({
@@ -451,6 +523,7 @@ export function useWebviewWhatsappResponder({
           const tries = (sharedRetryAttempts.get(lastMsgDedupeKey) || 0) + 1;
           sharedRetryAttempts.set(lastMsgDedupeKey, tries);
           const errText = aiJson?.error || `Falha ao gerar resposta (${aiRes.status}).`;
+          await settle(tries >= 3, tries >= 3 ? 'encerrada_sem_resposta' : 'falha_recuperavel', aiJson?.traceId, errText);
           if (tries >= 3) {
             markMessageProcessed(lastMsgDedupeKey);
           }
@@ -461,6 +534,12 @@ export function useWebviewWhatsappResponder({
             lastError: errText,
           }));
           persistRuntime({ phase: 'error', lastError: errText });
+          return;
+        }
+
+        if (aiJson.alreadyDelivered) {
+          try { await bridge.settleWhatsAppMessage?.({ msgKeys: meta.msgKeys?.length ? meta.msgKeys : [msgKey], terminal: true }); } catch {}
+          markMessageProcessed(lastMsgDedupeKey);
           return;
         }
 
@@ -476,9 +555,20 @@ export function useWebviewWhatsappResponder({
           }
 
           const totalChars = Array.from(replyText).length;
-          const remainingTypingMs = Math.max(2400, Math.min(35000, totalChars * 75 + 900));
+          const fastReply = [
+            'greeting-template',
+            'catalog-service-menu',
+            'menu-router',
+            'catalog-grounded-booking',
+            'quick-reply-trigger',
+            'deterministic-rules-engine',
+            'store-facts',
+            'audio-unavailable',
+            'image-unavailable',
+          ].includes(String(aiJson.modelUsed || ''));
+          const remainingTypingMs = fastReply ? 700 : Math.max(2400, Math.min(35000, totalChars * 75 + 900));
           const typingStartedAt = Date.now();
-          const replyJobId = `${chatDedupKey}-${typingStartedAt}-${Math.random().toString(36).slice(2, 7)}`;
+          const replyJobId = `${threadKey}::${msgKey}`;
           activeReplyProgressRef.current = { replyJobId, visibleChars: 0, totalChars };
 
           setStatus((prev) => ({
@@ -519,16 +609,22 @@ export function useWebviewWhatsappResponder({
             }));
           }, 320);
 
-          let sent: { ok?: boolean; method?: string; mediaSentCount?: number; error?: string } | undefined;
+          let sent: { ok?: boolean; uncertain?: boolean; method?: string; mediaSentCount?: number; error?: string } | undefined;
           try {
             sent = await sendReply({
               chatTitle,
               text: replyText,
               replyParts,
               mediaItems: Array.isArray(aiJson.mediaItems) ? aiJson.mediaItems : [],
+              ...(aiJson.replyAudioBase64
+                ? { replyAudioBase64: aiJson.replyAudioBase64, replyAudioMime: aiJson.replyAudioMime || 'audio/wav' }
+                : {}),
               typingDurationMs: remainingTypingMs,
+              fastReply,
               replyJobId,
             });
+          } catch (error) {
+            sent = { ok: false, error: error instanceof Error ? error.message : 'whatsapp_send_exception' };
           } finally {
             clearInterval(animTimer);
             activeReplyProgressRef.current = { replyJobId: '', visibleChars: 0, totalChars: 0 };
@@ -536,6 +632,8 @@ export function useWebviewWhatsappResponder({
           if (!live) return;
 
           if (sent?.ok) {
+            await recordDelivery('ok', `method=${sent.method || 'webview'};media=${Number(sent.mediaSentCount || 0)}`);
+            await settle(true, 'entregue', aiJson.traceId);
             markMessageProcessed(lastMsgDedupeKey);
             if (typeof aiJson.balanceAfter === 'number') {
               try {
@@ -609,6 +707,14 @@ export function useWebviewWhatsappResponder({
               lastError: '',
             });
           } else {
+            if (sent?.uncertain) {
+              await recordDelivery('error', '', 'delivery_unconfirmed');
+              await settle(true, 'falha_recuperavel', aiJson.traceId, 'delivery_unconfirmed');
+              setStatus((prev) => ({ ...prev, processing: false, liveTypingPreview: null,
+                lastError: 'Envio sem confirmação no WhatsApp. Confira a conversa antes de tentar novamente.' }));
+              return;
+            }
+            await recordDelivery('error', '', String(sent?.error || 'whatsapp_send_failed').slice(0, 120));
             // QA13-08: falha no envio WhatsApp = estorno automático (zero cobrança)
             const charged = Number(aiJson.creditsCharged ?? aiJson.debited ?? 0);
             if (charged > 0 && aiJson.debitReferenceId && userId) {
@@ -636,6 +742,7 @@ export function useWebviewWhatsappResponder({
             }
             const tries = (sharedRetryAttempts.get(lastMsgDedupeKey) || 0) + 1;
             sharedRetryAttempts.set(lastMsgDedupeKey, tries);
+            await settle(tries >= 3, tries >= 3 ? 'encerrada_sem_resposta' : 'falha_recuperavel', aiJson.traceId, sent?.error || 'whatsapp_send_failed');
             if (tries >= 3) markMessageProcessed(lastMsgDedupeKey);
             const errText = sent?.error || 'Não foi possível enviar a resposta no WhatsApp Web.';
             setStatus((prev) => ({
@@ -649,7 +756,10 @@ export function useWebviewWhatsappResponder({
         } else {
           // Não descarta para sempre quando o motivo é cooldown temporário; apenas para pausas explícitas ou filtros definitivos
           if (aiJson.suppressionReason !== 'anti_ban_cooldown') {
+            await settle(true, 'encerrada_sem_resposta', aiJson.traceId, aiJson.suppressionReason || 'suppressed');
             markMessageProcessed(lastMsgDedupeKey);
+          } else {
+            await settle(false, 'falha_recuperavel', aiJson.traceId, 'anti_ban_cooldown');
           }
           const suppressionMessage =
             aiJson.suppressionReason === 'safe_test_mode_third_party'
@@ -682,6 +792,8 @@ export function useWebviewWhatsappResponder({
         }
 
         onActivityRef.current?.();
+      } catch (error) {
+        await settle?.(false, 'falha_recuperavel', '', error instanceof Error ? error.message : 'responder_failed');
       } finally {
         sharedInFlightChatKeys.delete(chatDedupKey);
         const queued = pendingDuringFlight.get(chatDedupKey);
@@ -706,8 +818,12 @@ export function useWebviewWhatsappResponder({
           chatPhone: string;
           isSelfChat: boolean;
           lastMsgDedupeKey: string;
-          imageBase64?: string;
+          msgKeys?: string[];
+          imageFailed?: boolean;
           audioFailed?: boolean;
+          inputWasAudio?: boolean;
+          audioFailureReason?: string;
+          mediaTrace?: MediaTraceStep[];
         };
       }>
     >();
@@ -717,13 +833,41 @@ export function useWebviewWhatsappResponder({
       chatPhone: string;
       isSelfChat: boolean;
       lastMsgDedupeKey: string;
-      imageBase64?: string;
+      msgKeys?: string[];
+      imageFailed?: boolean;
       audioFailed?: boolean;
+      inputWasAudio?: boolean;
+      audioFailureReason?: string;
+      mediaTrace?: MediaTraceStep[];
     }>({
       debounceMs: 4000,
       maxWaitMs: 12000,
       onFlush: (chatDedupKey, mergedText, meta) => processCustomerBurst(chatDedupKey, mergedText, meta),
     });
+
+    if (userId) {
+      void authenticatedFetch('/api/whatsapp/ai/message-job', undefined, userId)
+        .then((res) => res.ok ? res.json() : null)
+        .then((json: { jobs?: Array<{ state?: string; msgKey?: string; msgKeys?: string[]; messageText?: string; chatTitle?: string; customerPhone?: string; isSelfChat?: boolean; attempts?: number; audioFailed?: boolean; imageFailed?: boolean; inputWasAudio?: boolean }> } | null) => {
+          if (!live) return;
+          for (const job of (json?.jobs || []).slice(0, 10)) {
+            if (!job.msgKey || Number(job.attempts || 0) >= 3) continue;
+            if (job.state === 'recebida' || !job.messageText) {
+              void Promise.resolve(bridge.settleWhatsAppMessage?.({ msgKeys: job.msgKeys?.length ? job.msgKeys : [job.msgKey], terminal: false })).catch(() => null);
+              continue;
+            }
+            const chatTitle = String(job.chatTitle || 'Cliente WhatsApp');
+            const chatPhone = String(job.customerPhone || '');
+            const chatDedupKey = normalizeEchoText(chatPhone || chatTitle || 'chat');
+            void processCustomerBurst(chatDedupKey, job.messageText, {
+              chatTitle, chatPhone, isSelfChat: Boolean(job.isSelfChat),
+              lastMsgDedupeKey: `${chatDedupKey}::${job.msgKey}`,
+              msgKeys: job.msgKeys?.length ? job.msgKeys : [job.msgKey],
+              audioFailed: job.audioFailed, imageFailed: job.imageFailed, inputWasAudio: job.inputWasAudio,
+            });
+          }
+        }).catch(() => null);
+    }
 
     if (userId) {
       void authenticatedFetch('/api/whatsapp/ai/runtime', undefined, userId)
@@ -899,12 +1043,14 @@ export function useWebviewWhatsappResponder({
             (!incomingEchoKey || !sharedRecentBotEchoes.has(incomingEchoKey)) &&
             !recentKeysRef.current.has(msgDedupeKey)
           ) {
-            markMessageProcessed(msgDedupeKey);
-
             // Monta o texto final da rajada, transcrevendo balões de áudio e extraindo imagens se houver
             const parts: string[] = [];
-            let burstImageBase64 = '';
+            const mediaTrace: MediaTraceStep[] = [];
+            let burstImageFailed = false;
+            let identifiedImageCount = 0;
             let burstAudioFailed = false;
+            let burstWasAudio = false;
+            let burstAudioFailureReason = '';
             const fallbackKind = hasIncomingAudio && !rawText
               ? ('audio' as const)
               : hasIncomingImage && rawText
@@ -922,83 +1068,197 @@ export function useWebviewWhatsappResponder({
                   text: rawText,
                   msgKey: poll.msgKey || '',
                 }];
+            if (userId) {
+              const identity = poll.isSelfChat ? 'wv:self-chat' : String(poll.chatPhone || '').replace(/\D/g, '') || `wv:${normalizeEchoText(chatTitle).replace(/[^a-z0-9]+/g, '-')}`;
+              for (const item of pollItems) {
+                void authenticatedFetch('/api/whatsapp/ai/message-job', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ threadKey: identity, msgKey: item.msgKey, state: 'recebida',
+                    chatTitle, customerPhone: poll.chatPhone || '', isSelfChat: Boolean(poll.isSelfChat), kind: item.kind,
+                    batchTailKey: pollItems[pollItems.length - 1]?.msgKey || item.msgKey,
+                    msgKeys: pollItems.map((entry) => entry.msgKey) }),
+                }, userId).catch(() => null);
+              }
+            }
 
             for (const item of pollItems) {
+              const messageKey = String(item.msgKey || poll.msgKey || '');
+              const mediaKind = item.hasAudio || item.kind === 'audio' ? 'audio' : item.hasImage || item.kind === 'image' || item.kind === 'text_image' ? 'image' : item.kind === 'document' || item.kind === 'video' || item.kind === 'sticker' ? item.kind : 'text';
+              mediaTrace.push(makeTraceStep({ stage: 'bubble_received', kind: mediaKind, messageKey,
+                input: `kind=${item.kind || mediaKind}`, output: String(item.text || '').slice(0, 500),
+                status: 'ok', reason: '', provider: 'whatsapp_webview' }));
               if (item.text?.trim()) {
                 parts.push(item.text.trim());
               }
+              if (item.kind === 'document' || item.kind === 'video' || item.kind === 'sticker') {
+                mediaTrace.push(makeTraceStep({ stage: 'unsupported_media_type', kind: item.kind, messageKey,
+                  input: item.kind, output: '', status: 'error', reason: 'media_not_supported', provider: 'whatsapp_webview' }));
+              }
               if (item.kind === 'audio' || item.hasAudio) {
+                burstWasAudio = true;
                 let transcribed = '';
+                let audioInfo = '';
+                let transcriptProvider = '';
+                const extractionStartedAt = performance.now();
+                let transcriptionStartedAt = 0;
                 if (bridge.extractWhatsAppAudio && userId) {
                   try {
                     const extracted = await bridge.extractWhatsAppAudio({ msgKey: item.msgKey });
                     if (extracted?.ok && extracted.audioBase64) {
-                      const sttRes = await authenticatedFetch(
-                        '/api/whatsapp/ai/transcribe-audio',
-                        {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            audioBase64: extracted.audioBase64,
-                            mimeType: extracted.mimeType || 'audio/ogg',
-                            durationSeconds: extracted.durationSeconds || item.durationSeconds || 0,
-                          }),
-                        },
-                        userId,
-                      );
-                      const sttJson = (await sttRes.json().catch(() => null)) as { ok?: boolean; transcript?: string } | null;
-                      if (sttJson?.ok && sttJson.transcript?.trim()) {
-                        transcribed = sttJson.transcript.trim();
+                      audioInfo = `mime=${extracted.mimeType || 'audio/ogg'};bytes=${Number(extracted.sizeBytes || 0)};duration=${Number(extracted.durationSeconds || item.durationSeconds || 0)}`;
+                      mediaTrace.push(makeTraceStep({ stage: 'audio_extracted', kind: 'audio', messageKey,
+                        input: `msgKey=${messageKey}`, output: audioInfo, status: 'ok', reason: '', provider: 'electron', startedAt: extractionStartedAt }));
+                      transcriptionStartedAt = performance.now();
+                      if (bridge.transcribeLocalAudio) {
+                        const localStt = await bridge.transcribeLocalAudio({
+                          audioBase64: extracted.audioBase64,
+                          mimeType: extracted.mimeType || 'audio/ogg',
+                          durationSeconds: extracted.durationSeconds || item.durationSeconds || 0,
+                        }).catch(() => null);
+                        if (localStt?.ok && localStt.transcript?.trim()) {
+                          transcribed = localStt.transcript.trim();
+                          transcriptProvider = String(localStt.provider || 'local_stt');
+                        } else if (localStt?.reason) {
+                          burstAudioFailureReason = String(localStt.reason).slice(0, 60);
+                        }
                       }
+                      // A segunda chamada só agrega valor quando o desktop não tem STT.
+                      // Repetir o mesmo arquivo após formato inválido/timeout duplica latência e custo.
+                      if (!transcribed && (!bridge.transcribeLocalAudio || ['stt_not_configured', 'python_not_found', 'local_stt_failed'].includes(burstAudioFailureReason))) {
+                        try {
+                          const sttRes = await authenticatedFetch(
+                            '/api/whatsapp/ai/transcribe-audio',
+                            {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                audioBase64: extracted.audioBase64,
+                                mimeType: extracted.mimeType || 'audio/ogg',
+                                durationSeconds: extracted.durationSeconds || item.durationSeconds || 0,
+                              }),
+                            },
+                            userId,
+                          );
+                          const sttJson = (await sttRes.json().catch(() => null)) as { ok?: boolean; transcript?: string; reason?: string } | null;
+                          if (sttJson?.ok && sttJson.transcript?.trim()) {
+                            transcribed = sttJson.transcript.trim();
+                            transcriptProvider = 'server_stt';
+                          } else if (sttJson?.reason) {
+                            burstAudioFailureReason = String(sttJson.reason).slice(0, 60);
+                          }
+                        } catch {
+                          burstAudioFailureReason ||= 'stt_request_failed';
+                        }
+                      }
+                    } else {
+                      burstAudioFailureReason = String(extracted?.reason || 'audio_extract_failed').slice(0, 60);
                     }
-                  } catch {}
+                  } catch {
+                    burstAudioFailureReason = 'audio_bridge_failed';
+                  }
+                } else {
+                  burstAudioFailureReason = 'audio_bridge_unavailable';
                 }
+                if (!audioInfo) mediaTrace.push(makeTraceStep({ stage: 'audio_extracted', kind: 'audio', messageKey,
+                  input: `msgKey=${messageKey}`, output: '', status: 'error', reason: burstAudioFailureReason || 'audio_extract_failed', provider: 'electron', startedAt: extractionStartedAt }));
+                mediaTrace.push(makeTraceStep({ stage: 'audio_transcribed', kind: 'audio', messageKey,
+                  input: audioInfo, output: transcribed, status: transcribed ? 'ok' : 'error',
+                  reason: transcribed ? '' : burstAudioFailureReason || 'transcription_unavailable',
+                  provider: transcriptProvider || 'stt', startedAt: transcriptionStartedAt || extractionStartedAt }));
                 if (transcribed) {
-                  parts.push(`[Áudio do cliente]: "${transcribed}"`);
+                  parts.push(transcribed);
                 } else {
                   burstAudioFailed = true;
+                  burstAudioFailureReason ||= 'transcription_unavailable';
+                  console.warn('[Sofia media] audio_transcription_failed', burstAudioFailureReason);
                   parts.push('[Áudio do cliente sem transcrição disponível]');
                 }
               }
               if (item.kind === 'image' || item.kind === 'text_image' || item.hasImage) {
-                let extractedImg = '';
-                if (bridge.extractWhatsAppImage) {
+                let imageInfo = '';
+                let identified = '';
+                let imageReason = '';
+                let visionProvider = '';
+                const imageKey = item.imgMsgKey || item.msgKey || poll.imgMsgKey || poll.msgKey;
+                const extractionStartedAt = performance.now();
+                let visionStartedAt = 0;
+                if (bridge.extractWhatsAppImage && identifiedImageCount < 3) {
                   try {
-                    const imgRes = await bridge.extractWhatsAppImage({
-                      msgKey: item.imgMsgKey || item.msgKey || poll.imgMsgKey || poll.msgKey,
-                    });
+                    const imgRes = await bridge.extractWhatsAppImage({ msgKey: imageKey });
                     if (imgRes?.ok && imgRes.imageBase64) {
-                      extractedImg = imgRes.imageBase64;
-                      burstImageBase64 = imgRes.imageBase64;
+                      imageInfo = `mime=${imgRes.mimeType || 'image/jpeg'};width=${Number(imgRes.width || 0)};height=${Number(imgRes.height || 0)};bytes=${Number(imgRes.sizeBytes || 0)}`;
+                      mediaTrace.push(makeTraceStep({ stage: 'image_extracted', kind: 'image', messageKey: String(imageKey || messageKey),
+                        input: `msgKey=${imageKey || messageKey}`, output: imageInfo, status: 'ok', reason: '', provider: 'electron', startedAt: extractionStartedAt }));
+                      visionStartedAt = performance.now();
+                      if (bridge.describeLocalImage) {
+                        const visionHint = await bridge.describeLocalImage({
+                          imageBase64: imgRes.imageBase64,
+                          question: item.text || '',
+                        }).catch(() => null);
+                        if (visionHint?.ok && visionHint.description?.trim()) {
+                          identified = visionHint.description.trim().replace(/["\r\n]/g, ' ').slice(0, 800);
+                          visionProvider = String(visionHint.model || 'local_vision');
+                          identifiedImageCount += 1;
+                          parts.push(`[Imagem identificada]: "${identified}"`);
+                        } else {
+                          imageReason = String(visionHint?.reason || 'vision_identification_failed').slice(0, 80);
+                        }
+                      } else {
+                        imageReason = 'vision_provider_unavailable';
+                      }
+                    } else {
+                      imageReason = String(imgRes?.reason || 'image_extract_failed').slice(0, 80);
+                      mediaTrace.push(makeTraceStep({ stage: 'image_extracted', kind: 'image', messageKey: String(imageKey || messageKey),
+                        input: `msgKey=${imageKey || messageKey}`, output: String(imgRes?.debug || '').slice(0, 500),
+                        status: 'error', reason: imageReason, provider: 'electron', startedAt: extractionStartedAt }));
                     }
-                  } catch {}
+                  } catch {
+                    imageReason = 'image_bridge_error';
+                  }
+                } else {
+                  imageReason = bridge.extractWhatsAppImage ? 'image_limit_exceeded' : 'image_bridge_unavailable';
                 }
-                if (!item.text?.trim()) {
-                  parts.push(
-                    extractedImg
-                      ? '[Cliente enviou uma foto]'
-                      : '[Cliente enviou uma imagem que não pôde ser carregada]',
-                  );
+                if (!imageInfo && !mediaTrace.some((step) => step.stage === 'image_extracted' && step.messageKey === String(imageKey || messageKey))) {
+                  mediaTrace.push(makeTraceStep({ stage: 'image_extracted', kind: 'image', messageKey: String(imageKey || messageKey),
+                    input: `msgKey=${imageKey || messageKey}`, output: '', status: 'error', reason: imageReason || 'image_extract_failed',
+                    provider: 'electron', startedAt: extractionStartedAt }));
+                }
+                mediaTrace.push(makeTraceStep({ stage: 'image_identified', kind: 'image', messageKey: String(imageKey || messageKey),
+                  input: imageInfo, output: identified, status: identified ? 'ok' : 'error',
+                  reason: identified ? '' : imageReason || 'vision_identification_failed', provider: visionProvider || 'vision',
+                  startedAt: visionStartedAt || extractionStartedAt }));
+                if (!identified) {
+                  burstImageFailed = true;
+                  console.warn('[Sofia media] image_identification_failed', imageReason || 'vision_identification_failed');
+                  parts.push('[Imagem não identificada]');
                 }
               }
             }
 
-            if (burstImageBase64) {
-              pendingBurstImages.set(chatDedupKey, burstImageBase64);
-            }
             if (burstAudioFailed) {
               pendingBurstAudioFailed.set(chatDedupKey, true);
+            }
+            if (burstWasAudio) {
+              pendingBurstWasAudio.set(chatDedupKey, true);
             }
 
             const finalIncomingText = parts.join('\n').trim();
             if (finalIncomingText) {
+              const normalizedFastText = finalIncomingText.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+              const isFastText = !hasIncomingImage && !burstWasAudio &&
+                /^(?:oi+|ola|bom dia|boa tarde|boa noite|servicos?|consultas?)[!?.]*$/.test(normalizedFastText);
               const burstMeta = {
                 chatTitle,
                 chatPhone: String(poll.chatPhone || '').trim(),
                 isSelfChat: Boolean(poll.isSelfChat),
                 lastMsgDedupeKey: msgDedupeKey,
-                ...(burstImageBase64 ? { imageBase64: burstImageBase64 } : {}),
+                msgKeys: pollItems.map((item) => String(item.msgKey || '')).filter(Boolean),
+                mediaTrace,
+                ...(burstImageFailed ? { imageFailed: true } : {}),
                 ...(burstAudioFailed ? { audioFailed: true } : {}),
+                ...(burstWasAudio ? { inputWasAudio: true } : {}),
+                ...(burstAudioFailureReason ? { audioFailureReason: burstAudioFailureReason } : {}),
+                ...(isFastText ? { debounceMs: 850 } : {}),
               };
               if (sharedInFlightChatKeys.has(chatDedupKey)) {
                 const list = pendingDuringFlight.get(chatDedupKey) || [];
@@ -1032,7 +1292,6 @@ export function useWebviewWhatsappResponder({
     return () => {
       live = false;
       burstAccumulator.clearAll();
-      pendingBurstImages.clear();
       pendingBurstAudioFailed.clear();
       window.removeEventListener('companygen:credits-updated', handleCreditsUpdated);
       window.removeEventListener('companygen:wa-resume-ai', handleResumeAi);

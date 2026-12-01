@@ -140,7 +140,7 @@ test('Desktop Electron REAL (<webview> OOP + IPC + Sofia IA): responde 1x sem tr
     }),
   });
   // Simula escalada anterior em Meu numero que travava self-chat no passado
-  await fetch(`${origin}/api/whatsapp/ai/classify-and-draft`, {
+  await fetch(`${origin}/api/whatsapp/ai/simulate-or-reply`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authJwt}` },
     body: JSON.stringify({

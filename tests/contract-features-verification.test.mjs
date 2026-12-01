@@ -9,7 +9,7 @@ import {
   classifyAndRespondWithLocalAi,
   buildDeterministicSofiaReply,
   classifyWhatsappMessage,
-} from '../server/ai-sofia-local.mjs';
+} from '../server/whatsapp/core/index.mjs';
 import {
   CREDIT_PLANS,
   computeSha256,

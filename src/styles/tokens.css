@@ -29,23 +29,23 @@
 }
 
 .dark {
-  --cg-background: #090D16;
-  --cg-surface: #111726;
-  --cg-surface-elevated: #182034;
-  --cg-surface-subtle: #1E293B;
-  --cg-primary: #3B82F6;
-  --cg-primary-dark: #2563EB;
+  --cg-background: #18181B;
+  --cg-surface: #222226;
+  --cg-surface-elevated: #2B2B31;
+  --cg-surface-subtle: #33333A;
+  --cg-primary: #3F3F46;
+  --cg-primary-dark: #52525B;
   --cg-text: #FFFFFF;
-  --cg-text-secondary: #CBD5E1;
-  --cg-text-muted: #94A3B8;
-  --cg-border: #1E293B;
-  --cg-border-strong: #334155;
-  --cg-hover: #1E293B;
-  --cg-success: #34D399;
-  --cg-warning: #FBBF24;
-  --cg-error: #F87171;
+  --cg-text-secondary: #FFFFFF;
+  --cg-text-muted: #F4F4F5;
+  --cg-border: #3F3F46;
+  --cg-border-strong: #52525B;
+  --cg-hover: #383840;
+  --cg-success: #FFFFFF;
+  --cg-warning: #FFFFFF;
+  --cg-error: #FFFFFF;
   --cg-urgent-human: #FF2E54;
-  --cg-focus-ring: rgba(59, 130, 246, 0.45);
+  --cg-focus-ring: rgba(255, 255, 255, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {

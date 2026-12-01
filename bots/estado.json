@@ -1,0 +1,46 @@
+{
+  "updatedAt": "2026-11-26T22:32:55.909482+00:00",
+  "bots": {
+    "clicador": {
+      "status": "pronto",
+      "detail": "5 passos",
+      "at": "2026-11-26T22:32:55.028813+00:00"
+    },
+    "print_prova": {
+      "status": "pronto",
+      "detail": "7 desktop + 7 mobile",
+      "at": "2026-11-26T22:32:55.409662+00:00"
+    },
+    "leitor_prints": {
+      "status": "pronto",
+      "detail": "0 print(s), 7 tela(s)",
+      "at": "2026-11-26T22:32:55.505015+00:00"
+    },
+    "cacador_contradicao": {
+      "status": "pronto",
+      "detail": "0 contradições",
+      "at": "2026-11-26T22:32:55.590780+00:00"
+    },
+    "contador": {
+      "status": "pronto",
+      "detail": "7 telas dentro dos limites",
+      "at": "2026-11-26T22:32:55.672693+00:00"
+    },
+    "medidor_motion": {
+      "status": "pronto",
+      "detail": "7 telas avaliadas",
+      "at": "2026-11-26T22:32:55.756048+00:00"
+    },
+    "verificador_aceite": {
+      "status": "pronto",
+      "detail": "12/12 regras OK",
+      "at": "2026-11-26T22:32:55.845202+00:00"
+    },
+    "testador_fluxo": {
+      "status": "pronto",
+      "detail": "6/6 testes",
+      "at": "2026-11-26T22:32:55.909482+00:00"
+    }
+  },
+  "stages": {}
+}

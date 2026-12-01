@@ -1,0 +1,14 @@
+container: src/components/views/admin
+domain: admin
+purpose: "Console administrativo da frota, inspecao de usuarios 360, logs de crash, QR batch e bloqueios/ban."
+owns_state:
+  - api:admin_console_fleet
+entrypoints:
+  AdminConsoleView.tsx: "Painel central administrativo conectado a server/admin-console.mjs"
+  AdminCrashLogsPanel.tsx: "Visualizador de telemetria e stacktraces anonimizados (server/crash-telemetry.mjs)"
+  AdminUser360Drawer.tsx: "Inspecao individual de usuario, creditos, plano e logs"
+invariants:
+  - "Leitura de registro admin deve usar _admin_registry.json diretamente (sem path legado _admin/admin_registry.json)"
+verify:
+  - "npm run typecheck"
+  - "node --test tests/fila07-admin-kiwify-fleet-ci.test.mjs"

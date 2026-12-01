@@ -1,0 +1,130 @@
+{
+  "schemaVersion": "1.0.0",
+  "domain": "WhatsApp_Atendimento_IA_Multimodal",
+  "generatedAt": "2026-11-27T01:55:00-03:00",
+  "purpose": "Mapeamento ontologico formal de estados, fluxos, extracao DOM/WebAudio, transcricao STT, cascata, catalogo com imagem, envio WhatsApp Web e calculo de delta anti-regressao.",
+  "entities": {
+    "WhatsAppWebView": {
+      "ownerFile": "src/components/views/WhatsAppView.tsx",
+      "hostProcess": "desktop/main.mjs",
+      "partitionPattern": "persist:companygen-wa-<userId>",
+      "capabilities": ["readIdentity", "pollInbox", "extractAudio", "extractImage", "sendReply", "sendMediaItems", "installAudioHook"]
+    },
+    "WebViewScriptBundle": {
+      "ownerFile": "shared/whatsapp-webview-script.mjs",
+      "signerFile": "shared/webview-scripts-signer.mjs",
+      "criticalSelectors": {
+        "sidebar": "#pane-side [role=\"row\"], [data-testid=\"cell-frame-container\"]",
+        "chatHeader": "#main header [data-testid=\"conversation-info-header-chat-title\"], span[title]",
+        "messageBubble": "[data-testid^=\"conv-msg-\"], div[data-id], .message-in, .message-out",
+        "audioMarker": "audio, [data-icon*=\"play\" i], [data-testid=\"ptt-play\"], [aria-label*=\"Ouvir\" i], [aria-label*=\"Mensagem de voz\" i]",
+        "composer": "#main footer div[contenteditable=\"true\"][data-lexical-editor=\"true\"], [role=\"textbox\"][contenteditable=\"true\"]"
+      }
+    },
+    "BurstDebouncePipeline": {
+      "ownerFile": "shared/sofia/debounce-accumulator.mjs",
+      "consumerFile": "src/hooks/useWebviewWhatsappResponder.ts",
+      "debounceMs": 4000,
+      "maxWaitMs": 12000,
+      "requiredMergeFields": ["texts[]", "imageBase64", "inputWasAudio", "audioFailed", "lastMsgDedupeKey"]
+    },
+    "AudioSttPipeline": {
+      "extractionScript": "shared/whatsapp-webview-script.mjs:buildWebviewAudioExtractScript",
+      "desktopIpc": "desktop/main.mjs:companygen:transcribe-local-audio",
+      "httpEndpoint": "POST /api/whatsapp/ai/transcribe-audio",
+      "transcriberModule": "server/media-transcribe.mjs:transcribeWhatsappAudio",
+      "pythonEngine": "scripts/transcribe_audio.py (faster-whisper int8 cpu)",
+      "supportedDataUrlHeaders": [
+        "data:audio/ogg;base64,",
+        "data:audio/ogg; codecs=opus;base64,",
+        "data:audio/webm; codecs=opus;base64,",
+        "data:audio/wav;base64,",
+        "data:audio/mpeg;base64,",
+        "data:audio/mp4;base64,"
+      ],
+      "mandatoryParameter": "audioBase64"
+    },
+    "VisionAndCatalogPipeline": {
+      "imageExtraction": "shared/whatsapp-webview-script.mjs:buildWebviewImageExtractScript",
+      "desktopVisionIpc": "desktop/main.mjs:companygen:describe-local-image",
+      "serverVision": "server/ai-sofia-local.mjs:callGlmVisionReply",
+      "mediaUrlPrefixesAllowedInDesktop": [
+        "data:image/",
+        "/media/",
+        "/api/store-molde/",
+        "https://"
+      ],
+      "absentProductRule": "Se item nao existir no catalogo real, informar indisponibilidade e nunca inventar preco ou estoque."
+    },
+    "MessageFlowsAndBentoModal": {
+      "dockModalHost": "src/components/views/whatsapp/WhatsAppConnectionView.tsx (activeDockedModal=quick_replies)",
+      "flowsPanel": "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
+      "centerModal": "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
+      "quickReplies": "src/components/views/whatsapp/QuickRepliesSection.tsx",
+      "storageFile": "whatsapp_flows.json + templates.json",
+      "backendRoutes": [
+        "GET /api/whatsapp/ai/message-flows",
+        "POST /api/whatsapp/ai/message-flows/action",
+        "POST /api/whatsapp/ai/message-flows/generate-more",
+        "GET/POST/DELETE /api/whatsapp/ai/templates"
+      ]
+    }
+  },
+  "detectedConflictsAndDelta": [
+    {
+      "id": "CONFLICT-WPP-01",
+      "title": "Regex STT rejeita data:audio/ogg; codecs=opus (formato real do WhatsApp Web)",
+      "actualState": "server/media-transcribe.mjs:333 usa /^data:audio\\/[^;]+;base64,/i, deixando '; codecs=opus;base64,' intacto no buffer -> empty_or_corrupt_audio",
+      "targetState": "Regex /^data:audio\\/[^;]+(?:;\\s*[^;,]+)*;base64,/i decodifica OGG/Opus e WebM/Opus validos e faster-whisper transcreve normalmente",
+      "filesToPatch": ["server/media-transcribe.mjs"]
+    },
+    {
+      "id": "CONFLICT-WPP-02",
+      "title": "Audio PTT sem <audio> montado no DOM do WhatsApp Web retorna audio_src_unavailable",
+      "actualState": "buildWebviewAudioExtractScript busca apenas document.querySelectorAll('audio'); WhatsApp Web moderno usa URL.createObjectURL/Audio/WebAudio em memoria",
+      "targetState": "Hook universal de URL.createObjectURL + window.Audio + decodeAudioData captura blobs de audio em window.__cgCapturedAudioQueue + fallback DOM",
+      "filesToPatch": ["shared/whatsapp-webview-script.mjs", "desktop/main.mjs"]
+    },
+    {
+      "id": "CONFLICT-WPP-03",
+      "title": "Cascata de mensagens perde audio/foto no self-chat e no merge do debounce",
+      "actualState": "preserveTailSelfTest exige lastText truthy (dropa audio/foto no fim); debounce-accumulator.mjs:33 sobrescreve existing.meta = meta apagando imageBase64/inputWasAudio de mensagens anteriores da cascata; Responder tenta Cloud STT antes de local IPC",
+      "targetState": "Self-chat preserva audio/foto/texto recente; BurstDebounce faz merge aditivo de meta; Responder tenta local STT primeiro quando disponivel no Electron Desktop e enfileira cada bolha da cascata",
+      "filesToPatch": ["shared/whatsapp-webview-script.mjs", "shared/sofia/debounce-accumulator.mjs", "src/hooks/useWebviewWhatsappResponder.ts"]
+    },
+    {
+      "id": "CONFLICT-WPP-04",
+      "title": "Desktop bloqueia envio de imagens do catalogo (/api/store-molde/...)",
+      "actualState": "desktop/main.mjs:319 resolveSafeMediaUrl aceita somente /media/ e https://, descartando /api/store-molde/<uid>/assets/...",
+      "targetState": "resolveSafeMediaUrl resolve /api/store-molde/... para origin+path e envia fotos reais no WhatsApp Web",
+      "filesToPatch": ["desktop/main.mjs"]
+    },
+    {
+      "id": "CONFLICT-WPP-05",
+      "title": "Modal de Fluxos sem BentoGrid, sem selecao/envio de imagens do catalogo e sem disparo direto",
+      "actualState": "WhatsappConnectionView quick_replies abre estreito (560px), WhatsappMessageFlowsPanel e QuickRepliesSection nao permitem anexar produto/imagem do catalogo nem enviar direto no WhatsApp, e loadCustomQuickReplies nao propaga mediaUrl",
+      "targetState": "Modal amplo com BentoGrid de fluxos, vinculo a foto do catalogo ou upload PNG/JPG/WEBP, envio direto no WhatsApp Web/Simulador e mediaItems em fluxos aprovados",
+      "filesToPatch": [
+        "src/components/views/whatsapp/WhatsAppConnectionView.tsx",
+        "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx",
+        "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx",
+        "src/components/views/whatsapp/QuickRepliesSection.tsx",
+        "server/ai-sofia-local.mjs"
+      ]
+    },
+    {
+      "id": "CONFLICT-WPP-06",
+      "title": "Comando PowerShell antigo em WhatsAppView e falta de suite de 50 testes reais",
+      "actualState": "WhatsAppView.tsx:5 aponta para companygen.store/install.ps1; suite atual nao testa OGG/Opus real, cascata multi-tipo nem 50 capacidades ponta a ponta",
+      "targetState": "WhatsAppView.tsx aponta para /api/desktop/install.ps1; suite tests/e2e/whatsapp-50-capabilities.test.mjs valida 50/50 capacidades reais",
+      "filesToPatch": ["src/components/views/WhatsAppView.tsx", "tests/e2e/whatsapp-50-capabilities.test.mjs"]
+    },
+    {
+      "id": "CONFLICT-WPP-07",
+      "title": "Filtro isValidProductMediaUrl bloqueava /api/store-molde/ e segredo HMAC mudava apos carregar .env",
+      "actualState": "server/ai-sofia-local.mjs:656 isValidProductMediaUrl aceitava apenas /media/ e https:// descartando fotos de /api/store-molde/; access-and-checkout.mjs recalculava segredo HMAC apos glm-client hidratar GLM_API_KEY causando 401 Sessao expirada; stock=0 nao informava esgotamento especifico",
+      "targetState": "isValidProductMediaUrl aceita /api/store-molde/; getLocalShowcaseHmacSecret memoiza segredo; findBestCatalogProduct suporta includeOutOfStock avisando SKU esgotado com honestidade",
+      "filesToPatch": ["server/ai-sofia-local.mjs", "server/access-and-checkout.mjs"]
+    }
+  ]
+}

@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { AnimatePresence, LazyMotion, domAnimation, m } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import { formatCurrencyBRL, type CatalogProduct } from '@/schemas/profile.schema';
+import { AsymptoticProgressBar } from '@/components/ui/AsymptoticProgressBar';
+import { evaluateCarouselCondition } from '../../../../shared/formula-ir/brief-questions.mjs';
 
 export interface BriefQuestionOption {
   id: string;
@@ -12,14 +14,23 @@ export interface BriefQuestionOption {
 
 export interface BriefQuestionItem {
   id: string;
+  screenNumber?: number;
   order: number;
   type:
     | 'single_choice_cards'
     | 'multi_select_chips'
     | 'short_text_input'
     | 'anchor_sku_picker'
-    | 'metric_pair_input';
+    | 'metric_pair_input'
+    | 'media_upload'
+    | 'catalog_or_table_ingest'
+    | 'service_price_matrix'
+    | 'team_roster'
+    | 'multi_chips';
   maxSelections?: number;
+  required?: boolean;
+  optional?: boolean;
+  conditionalRule?: 'always' | 'hasCatalogProducts' | 'hasPromotions' | 'channelIncludesPhysical' | string;
   title: string;
   helperText?: string;
   placeholder?: string;
@@ -27,7 +38,16 @@ export interface BriefQuestionItem {
   options?: BriefQuestionOption[];
   optionsFromCatalog?: boolean;
   fields?: Array<{ key: string; label: string; default?: string }>;
+  rows?: Array<Record<string, unknown>>;
   mapsToTarget: string;
+}
+
+export interface BriefCarouselScreen {
+  screenNumber: number;
+  id: string;
+  title: string;
+  subtitle?: string;
+  questions: BriefQuestionItem[];
 }
 
 export interface BriefQuestionsJson {
@@ -35,6 +55,7 @@ export interface BriefQuestionsJson {
   detectedNiche: string;
   recommendedCampaignTheme: string;
   contextSummaryPt: string;
+  businessCardPreview?: { titulo: string; pilares: string[] };
   questions: BriefQuestionItem[];
   source?: 'glm' | 'fallback' | string;
   fallbackUsed?: boolean;
@@ -42,11 +63,13 @@ export interface BriefQuestionsJson {
 }
 
 /**
- * Modal Branco Minimalista (1 Pergunta por Tela · 1 Ação por Estado)
+ * Modal Branco Minimalista (Suporta modo 1-5 legado e Carrossel 3x5 condicional CG/1.0)
  */
 export function DynamicBriefQuestionsModal({
   open,
   questionsJson,
+  screens,
+  carouselContext,
   catalogProducts = [],
   submitting = false,
   confirmLabel = 'Gerar página',
@@ -55,31 +78,39 @@ export function DynamicBriefQuestionsModal({
 }: {
   open: boolean;
   questionsJson: BriefQuestionsJson | null;
+  screens?: BriefCarouselScreen[];
+  carouselContext?: { productsCount?: number; promotionsCount?: number };
   catalogProducts?: CatalogProduct[];
   submitting?: boolean;
   confirmLabel?: string;
   onClose: () => void;
   onConfirm: (answers: Record<string, unknown>) => void;
 }) {
-  const questions = useMemo(() => (questionsJson?.questions || []).slice(0, 5), [questionsJson]);
+  const legacyQuestions = useMemo(() => (questionsJson?.questions || []).slice(0, 5), [questionsJson]);
+  const allSeedQuestions = useMemo(() => {
+    if (Array.isArray(screens) && screens.length > 0) {
+      return screens.flatMap((s) => s.questions || []);
+    }
+    return legacyQuestions;
+  }, [screens, legacyQuestions]);
 
   const initialAnswers = useMemo(() => {
     const map: Record<string, unknown> = {};
-    for (const q of questions) {
+    for (const q of allSeedQuestions) {
       if (q.type === 'metric_pair_input' && Array.isArray(q.fields)) {
         const obj: Record<string, string> = {};
         for (const f of q.fields) obj[f.key] = f.default || '';
         map[q.id] = obj;
       } else if (q.recommendedDefault !== undefined) {
         map[q.id] = q.recommendedDefault;
-      } else if (q.type === 'multi_select_chips') {
+      } else if (q.type === 'multi_select_chips' || (q.type === 'anchor_sku_picker' && (q.maxSelections || 1) > 1)) {
         map[q.id] = [];
       } else {
         map[q.id] = '';
       }
     }
     return map;
-  }, [questions]);
+  }, [allSeedQuestions]);
 
   const [answers, setAnswers] = useState<Record<string, unknown>>(initialAnswers);
   const [stepIdx, setStepIdx] = useState(0);
@@ -89,17 +120,36 @@ export function DynamicBriefQuestionsModal({
     setStepIdx(0);
   }, [initialAnswers, open]);
 
-  if (!open || !questionsJson || questions.length === 0) return null;
+  const isCarouselMode = Array.isArray(screens) && screens.length > 0;
+  const evalCtx = useMemo(
+    () => ({
+      productsCount: carouselContext?.productsCount ?? catalogProducts.length,
+      promotionsCount: carouselContext?.promotionsCount ?? 0,
+    }),
+    [carouselContext, catalogProducts.length],
+  );
+
+  const questions = useMemo(() => {
+    if (!isCarouselMode) return legacyQuestions;
+    return allSeedQuestions.filter((q) =>
+      evaluateCarouselCondition(q.conditionalRule || 'always', answers, evalCtx),
+    );
+  }, [isCarouselMode, legacyQuestions, allSeedQuestions, answers, evalCtx]);
+
+  if (!open || (!questionsJson && !isCarouselMode) || questions.length === 0) return null;
 
   const safeIdx = Math.min(Math.max(0, stepIdx), questions.length - 1);
   const currentQ = questions[safeIdx];
   const isLastStep = safeIdx >= questions.length - 1;
   const val = answers[currentQ.id];
   const progressPct = Math.round(((safeIdx + 1) / questions.length) * 100);
+  const activeScreenMeta = isCarouselMode
+    ? screens!.find((s) => s.screenNumber === currentQ.screenNumber) || screens![0]
+    : null;
   const isGlmSource =
-    questionsJson.source === 'glm' ||
-    questionsJson.fallbackUsed === false ||
-    (typeof questionsJson.modelUsed === 'string' && questionsJson.modelUsed.toLowerCase().includes('glm'));
+    questionsJson?.source === 'glm' ||
+    questionsJson?.fallbackUsed === false ||
+    (typeof questionsJson?.modelUsed === 'string' && questionsJson.modelUsed.toLowerCase().includes('glm'));
 
   const toggleChip = (qId: string, label: string, maxSel = 4) => {
     setAnswers((prev) => {
@@ -137,7 +187,9 @@ export function DynamicBriefQuestionsModal({
               <div className="space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-                    Pergunta {safeIdx + 1} de {questions.length}
+                    {activeScreenMeta
+                      ? `Tela ${activeScreenMeta.screenNumber} de ${screens!.length} · ${activeScreenMeta.title} (${safeIdx + 1}/${questions.length})`
+                      : `Pergunta ${safeIdx + 1} de ${questions.length}`}
                   </span>
                   <span
                     data-testid="brief-source-badge"
@@ -152,10 +204,12 @@ export function DynamicBriefQuestionsModal({
                         isGlmSource ? 'bg-[#2563EB]' : 'bg-slate-400'
                       }`}
                     />
-                    {isGlmSource ? 'IA CompanyGen' : 'Briefing contextual'}
+                    {isGlmSource ? 'Personalização da loja' : 'Perguntas rápidas'}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600">{questionsJson.contextSummaryPt}</p>
+                <p className="text-xs text-slate-600">
+                  {activeScreenMeta?.subtitle || questionsJson?.contextSummaryPt}
+                </p>
               </div>
               <button
                 type="button"
@@ -163,7 +217,7 @@ export function DynamicBriefQuestionsModal({
                 className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
                 aria-label="Fechar perguntas"
               >
-                <X className="size-4" weight="regular" />
+                <X className="size-4" />
               </button>
             </div>
 
@@ -194,7 +248,7 @@ export function DynamicBriefQuestionsModal({
                             <strong className="block text-sm font-semibold text-slate-950">{opt.label}</strong>
                             {opt.hint ? <span className="mt-0.5 block text-xs text-slate-500">{opt.hint}</span> : null}
                           </div>
-                          {active ? <Check className="size-4 shrink-0 text-slate-950" weight="bold" /> : null}
+                          {active ? <Check className="size-4 shrink-0 text-slate-950" /> : null}
                         </button>
                       );
                     })}
@@ -217,7 +271,7 @@ export function DynamicBriefQuestionsModal({
                               : 'border-slate-200 bg-white text-slate-700 hover:border-slate-400'
                           }`}
                         >
-                          {active ? <Check className="size-3.5" weight="bold" /> : null}
+                          {active ? <Check className="size-3.5" /> : null}
                           <span>{opt.label}</span>
                         </button>
                       );
@@ -239,12 +293,21 @@ export function DynamicBriefQuestionsModal({
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {catalogProducts.slice(0, 6).map((prod) => {
                       const skuVal = String(prod.sku || prod.id);
-                      const active = val === skuVal;
+                      const isMulti = (currentQ.maxSelections || 1) > 1;
+                      const active = isMulti
+                        ? Array.isArray(val) && (val as string[]).includes(skuVal)
+                        : val === skuVal;
                       return (
                         <button
                           key={prod.id}
                           type="button"
-                          onClick={() => setAnswers((prev) => ({ ...prev, [currentQ.id]: skuVal }))}
+                          onClick={() => {
+                            if (!isMulti) {
+                              setAnswers((prev) => ({ ...prev, [currentQ.id]: skuVal }));
+                            } else {
+                              toggleChip(currentQ.id, skuVal, currentQ.maxSelections || 4);
+                            }
+                          }}
                           className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-xs transition-all ${
                             active
                               ? 'border-slate-950 bg-slate-50 text-slate-950'
@@ -284,6 +347,26 @@ export function DynamicBriefQuestionsModal({
                     })}
                   </div>
                 ) : null}
+
+                {submitting ? (
+                  <div className="mt-4">
+                    <AsymptoticProgressBar
+                      compact
+                      active={submitting}
+                      initialPct={12}
+                      capPct={80}
+                      label="Gerando nova tela da loja"
+                      messages={[
+                        'Montando seções com seu catálogo real...',
+                        'Aplicando identidade visual e botões de pedido...',
+                        'Salvando página e atualizando a vitrine...',
+                      ]}
+                      containerTestId="brief-generating-loader"
+                      barTestId="brief-generating-progress-bar"
+                      pctTestId="brief-generating-pct"
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
 
@@ -297,31 +380,48 @@ export function DynamicBriefQuestionsModal({
                 }}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
-                <ArrowLeft className="size-3.5" weight="regular" />
+                <ArrowLeft className="size-3.5" />
                 <span>{safeIdx > 0 ? 'Anterior' : 'Fechar'}</span>
               </button>
 
-              {!isLastStep ? (
-                <button
-                  type="button"
-                  data-testid="brief-next-btn"
-                  onClick={() => setStepIdx((s) => Math.min(questions.length - 1, s + 1))}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-950 px-5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
-                >
-                  <span>Próxima</span>
-                  <ArrowRight className="size-3.5" weight="regular" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={submitting}
-                  data-testid="brief-confirm-release-btn"
-                  onClick={() => onConfirm(answers)}
-                  className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-slate-950 px-5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
-                >
-                  <span>{submitting ? 'Gerando...' : confirmLabel}</span>
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {currentQ.optional ? (
+                  <button
+                    type="button"
+                    data-testid="brief-skip-btn"
+                    onClick={() => {
+                      setAnswers((prev) => ({ ...prev, [currentQ.id]: currentQ.type === 'multi_select_chips' ? [] : '' }));
+                      if (!isLastStep) setStepIdx((s) => Math.min(questions.length - 1, s + 1));
+                      else onConfirm(answers);
+                    }}
+                    className="inline-flex min-h-[40px] items-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  >
+                    Pular
+                  </button>
+                ) : null}
+
+                {!isLastStep ? (
+                  <button
+                    type="button"
+                    data-testid="brief-next-btn"
+                    onClick={() => setStepIdx((s) => Math.min(questions.length - 1, s + 1))}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-950 px-5 text-xs font-semibold text-white transition-colors hover:bg-slate-800"
+                  >
+                    <span>Próxima</span>
+                    <ArrowRight className="size-3.5" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    data-testid="brief-confirm-release-btn"
+                    onClick={() => onConfirm(answers)}
+                    className="inline-flex min-h-[40px] items-center justify-center rounded-xl bg-slate-950 px-5 text-xs font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    <span>{submitting ? 'Gerando...' : confirmLabel}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </m.div>
         </div>

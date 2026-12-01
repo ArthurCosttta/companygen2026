@@ -4,18 +4,27 @@
  * ao Painel Admin sem exigir inspecao manual de centenas de arquivos.
  */
 
-export type TelemetryBreadcrumbKind = 'navigation' | 'action' | 'network' | 'error' | 'lifecycle';
+export type TelemetryBreadcrumbKind =
+  | 'navigation'
+  | 'action'
+  | 'network'
+  | 'error'
+  | 'lifecycle'
+  | 'pipeline_step';
 
 export interface TelemetryBreadcrumb {
   at: string;
   kind: TelemetryBreadcrumbKind;
   summary: string;
+  phase?: string;
+  correlationId?: string;
   endpoint?: string;
   statusCode?: number;
   durationMs?: number;
 }
 
 export interface TelemetryAppContext {
+  sessionId?: string;
   route?: string;
   activeTab?: string;
   onboardingStep?: string | number;
@@ -25,6 +34,10 @@ export interface TelemetryAppContext {
   onboardingCompleted?: boolean;
   published?: boolean;
   whatsappConnected?: boolean;
+  catalogRevision?: string;
+  briefRevision?: string;
+  storefrontRevision?: string;
+  publicationRevision?: string;
   theme?: 'light' | 'dark';
   lowSpec?: boolean;
   deviceMemoryGB?: number;
@@ -44,13 +57,46 @@ export interface CrashReportInput {
   endpoint?: string;
   method?: string;
   statusCode?: number;
+  correlationId?: string;
   extra?: Record<string, unknown>;
   force?: boolean;
 }
 
-const MAX_BREADCRUMBS = 25;
+const MAX_BREADCRUMBS = 80;
 const DEDUPE_COOLDOWN_MS = 8000;
 const LOCAL_SHOWCASE_KEY = 'cg_local_showcase_session_v1';
+const SESSION_XRAY_STORAGE_KEY = 'cg_session_xray_id_v1';
+
+let fallbackMemorySessionId = '';
+
+function generateShortCode(prefix: string, len = 6): string {
+  const rand = Math.random().toString(36).slice(2).toUpperCase();
+  const ts = Date.now().toString(36).slice(-3).toUpperCase();
+  return `${prefix}-${(ts + rand).slice(0, len)}`;
+}
+
+export function getOrCreateSessionId(): string {
+  if (typeof window === 'undefined') {
+    if (!fallbackMemorySessionId) fallbackMemorySessionId = generateShortCode('SES');
+    return fallbackMemorySessionId;
+  }
+  try {
+    const existing = window.sessionStorage.getItem(SESSION_XRAY_STORAGE_KEY);
+    if (existing && /^SES-[A-Z0-9]{4,12}$/.test(existing)) {
+      return existing;
+    }
+    const fresh = generateShortCode('SES');
+    window.sessionStorage.setItem(SESSION_XRAY_STORAGE_KEY, fresh);
+    return fresh;
+  } catch {
+    if (!fallbackMemorySessionId) fallbackMemorySessionId = generateShortCode('SES');
+    return fallbackMemorySessionId;
+  }
+}
+
+export function newCorrelationId(): string {
+  return generateShortCode('COR', 8);
+}
 
 const breadcrumbRing: TelemetryBreadcrumb[] = [];
 const recentFingerprints = new Map<string, number>();
@@ -116,12 +162,20 @@ export function updateTelemetryAppContext(partial: Partial<TelemetryAppContext>)
 export function recordTelemetryBreadcrumb(
   kind: TelemetryBreadcrumbKind,
   summary: string,
-  meta?: { endpoint?: string; statusCode?: number; durationMs?: number },
+  meta?: {
+    phase?: string;
+    correlationId?: string;
+    endpoint?: string;
+    statusCode?: number;
+    durationMs?: number;
+  },
 ): void {
   const entry: TelemetryBreadcrumb = {
     at: new Date().toISOString(),
     kind,
     summary: scrubClientText(summary).slice(0, 220),
+    ...(meta?.phase ? { phase: scrubClientText(meta.phase).slice(0, 40) } : {}),
+    ...(meta?.correlationId ? { correlationId: scrubClientText(meta.correlationId).slice(0, 40) } : {}),
     ...(meta?.endpoint ? { endpoint: scrubClientText(meta.endpoint).slice(0, 140) } : {}),
     ...(typeof meta?.statusCode === 'number' ? { statusCode: meta.statusCode } : {}),
     ...(typeof meta?.durationMs === 'number' ? { durationMs: Math.round(meta.durationMs) } : {}),
@@ -133,11 +187,15 @@ export function recordTelemetryBreadcrumb(
 }
 
 export function getTelemetrySnapshot(): {
+  sessionId: string;
   appContext: TelemetryAppContext;
   breadcrumbs: TelemetryBreadcrumb[];
 } {
+  const sessionId = getOrCreateSessionId();
   return {
+    sessionId,
     appContext: {
+      sessionId,
       ...collectHardwareContext(),
       ...currentAppContext,
     },
@@ -170,6 +228,8 @@ export async function captureAndReportCrash(input: CrashReportInput): Promise<bo
 
   const snapshot = getTelemetrySnapshot();
   const payload = {
+    sessionId: snapshot.sessionId,
+    correlationId: input.correlationId || '',
     severity: input.severity || 'error',
     source: input.source || 'client_react',
     category: input.category || 'RUNTIME_ERROR',
@@ -192,6 +252,8 @@ export async function captureAndReportCrash(input: CrashReportInput): Promise<bo
       keepalive: true,
       headers: {
         'Content-Type': 'application/json',
+        'X-CG-Session-Id': snapshot.sessionId,
+        ...(input.correlationId ? { 'X-CG-Correlation-Id': input.correlationId } : {}),
         ...(authHeader ? { Authorization: authHeader } : {}),
       },
       body: JSON.stringify(payload),

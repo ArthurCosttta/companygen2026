@@ -43,10 +43,23 @@ export function classifyBusinessArchetype({ segment = '', storeName = '', header
     const hay = normText(rawText);
     if (!hay) return null;
 
-    if (/\b(farma|farmacia|drogaria|medicament|dipirona|paracetamol|ibuprofeno|amoxicilina|omeprazol|losartana|dorflex|neosaldina|comprimid|capsul|xarope|pomada|antisseptico|curativo|termometro|suplemento|vitamina|creatina|dermocosmet|fralda)\b/.test(hay) || /\b\d+\s?(mg|ml|mcg|ui)\b/.test(hay)) {
+    if (/\b(pet|cachorro|gato|banho e tosa|creche|racao|porte pet|veterinar)\b/.test(hay) && !/\b(farmacia|drogaria|medicament)\b/.test(hay)) {
+      return { archetype: 'pet_cuidados', nicheLabel: 'Petshop & Cuidados Animais', fontPairing: 'clean_humanist', displayVoice: 'fraunces', bodyVoice: 'plus_jakarta' };
+    }
+
+    if (/\b(farma|farmacia|drogaria|medicament|dipirona|paracetamol|ibuprofeno|amoxicilina|omeprazol|losartana|dorflex|neosaldina|comprimid|capsul|xarope|pomada|antisseptico|curativo|termometro|suplemento|vitamina|creatina|dermocosmet|fralda)\b/.test(hay) || /\b\d+\s?(mg|mcg|ui)\b/.test(hay)) {
       return { archetype: 'farmacia_drogaria', nicheLabel: 'Farmácia & Drogaria', fontPairing: 'clean_humanist', displayVoice: 'plus_jakarta', bodyVoice: 'inter' };
     }
-    if (/\b(fisio|clínic|clinica|odonto|psic|fisioterap|joelho|lombar|sessao|avaliacao clinica|consulta)\b/.test(hay)) {
+    if (/\b(advocacia|advogado|advogada|juridic|oab|trabalhista|divorcio|pensao alimenticia|previdenciario|inventario|processo judicial|escritorio de advocacia)\b/.test(hay)) {
+      return { archetype: 'advocacia_juridico', nicheLabel: 'Advocacia & Serviços Jurídicos', fontPairing: 'editorial_serif', displayVoice: 'instrument_serif', bodyVoice: 'dm_sans' };
+    }
+    if (/\b(vitrificacao|automotiv|polimento|higienizacao interna|detaling|oficina|veiculo)\b/.test(hay)) {
+      return { archetype: 'estetica_automotiva', nicheLabel: 'Estética Automotiva & Oficina', fontPairing: 'geometric_bold', displayVoice: 'bricolage', bodyVoice: 'inter' };
+    }
+    if (/\b(estetica|limpeza de pele|avaliacao facial|harmonizacao facial|botox|peeling|cabelo|barbearia|sobrancelha|depilacao)\b/.test(hay)) {
+      return { archetype: 'estetica_beleza', nicheLabel: 'Estética & Beleza', fontPairing: 'editorial_serif', displayVoice: 'instrument_serif', bodyVoice: 'dm_sans' };
+    }
+    if (/\b(fisio|clinica|odonto|psic|fisioterap|joelho|lombar|sessao|avaliacao clinica|consulta)\b/.test(hay)) {
       return { archetype: 'saude_clinica', nicheLabel: 'Saúde, Clínicas & Fisioterapia', fontPairing: 'editorial_serif', displayVoice: 'instrument_serif', bodyVoice: 'dm_sans' };
     }
     if (/\b(assistencia|bancada|iphone|oled|placa logica|celular|smartphone|notebook|reparo|defeito|peca original|carregador)\b/.test(hay)) {
@@ -66,12 +79,6 @@ export function classifyBusinessArchetype({ segment = '', storeName = '', header
     }
     if (/\b(pet|cachorro|gato|banho e tosa|creche|racao|porte pet|veterinar)\b/.test(hay)) {
       return { archetype: 'pet_cuidados', nicheLabel: 'Petshop & Cuidados Animais', fontPairing: 'clean_humanist', displayVoice: 'fraunces', bodyVoice: 'plus_jakarta' };
-    }
-    if (/\b(estetica facial|botox|peeling|cabelo|barbearia|sobrancelha|depilacao)\b/.test(hay)) {
-      return { archetype: 'estetica_beleza', nicheLabel: 'Estética, Cabelo & Barbearia', fontPairing: 'editorial_serif', displayVoice: 'instrument_serif', bodyVoice: 'dm_sans' };
-    }
-    if (/\b(vitrificacao|automotiv|polimento|higienizacao interna|detaling|oficina|veiculo)\b/.test(hay)) {
-      return { archetype: 'estetica_automotiva', nicheLabel: 'Estética Automotiva & Oficina', fontPairing: 'geometric_bold', displayVoice: 'bricolage', bodyVoice: 'inter' };
     }
     if (/\b(marcenaria|planejado|arquitetura|mdf|madeira|m2|projeto sob medida)\b/.test(hay)) {
       return { archetype: 'arquitetura_marcenaria', nicheLabel: 'Arquitetura & Sob Medida', fontPairing: 'editorial_serif', displayVoice: 'instrument_serif', bodyVoice: 'dm_sans' };
@@ -404,170 +411,4 @@ export function buildRecommendedPagesForProfile(profile = {}) {
       },
     ],
   };
-}
-
-/**
- * Gera Fluxos-Molde de Mensagens WhatsApp derivados da planilha e arquétipo (DOC C05).
- */
-export function buildWorkspaceWhatsappFlows({ profile = {}, focus = 'geral', existingTitles = [] } = {}) {
-  const storeName = String(profile?.business?.name || 'Nossa Loja').trim();
-  const pixKey = String(profile?.payment?.pixKey || '{chave_pix}').trim() || '{chave_pix}';
-  const products = Array.isArray(profile?.catalog?.products) ? profile.catalog.products.filter((p) => p && p.active !== false) : [];
-  const flagship = products[0];
-  const second = products[1] || flagship;
-  const signals = extractSpreadsheetSignals({ products, business: profile?.business || {} });
-  const priceText = flagship?.priceCents
-    ? `R$ ${(Number(flagship.priceCents) / 100).toFixed(2).replace('.', ',')}`
-    : '{PRECO}';
-
-  const baseFlows = [
-    {
-      id: 'flow_boas_vindas_triagem',
-      title: 'Boas-vindas & Direcionamento Inicial',
-      intentTag: 'greeting_triage',
-      status: 'approved',
-      enabledInBot: true,
-      sampleCustomerTrigger: 'Oi, gostaria de saber como funciona e ver opções.',
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Abertura direta',
-          body: `Olá! Aqui é o atendimento da ${storeName}. Posso te ajudar com ${flagship?.name || 'nosso catálogo'} (${priceText}) ou mostrar todas as opções da nossa vitrine.`,
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Próximo passo',
-          body:
-            signals.detectedSignals.includes('has_duration_or_service')
-              ? 'Para agendar ou tirar dúvidas, me diga qual dia/turno prefere ou qual sintoma/objetivo você busca.'
-              : 'Você prefere receber em qual bairro ou retirar direto conosco?',
-        },
-      ],
-    },
-    {
-      id: 'flow_orcamento_pix_combo',
-      title: 'Orçamento Rápido + Vantagem no Pix',
-      intentTag: 'bundle_pix_quote',
-      status: 'pending_review',
-      enabledInBot: true,
-      sampleCustomerTrigger: `Quanto fica ${flagship?.name || 'o item principal'} e tem desconto à vista?`,
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Valor confirmado',
-          body: `${flagship?.name || 'O item escolhido'} sai por ${priceText}. ${second && second.id !== flagship?.id ? `Combinando com ${second.name} no mesmo pedido você libera desconto progressivo de kit.` : 'Pagando no Pix você já garante prioridade na separação.'}`,
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Fechamento Pix',
-          body: `Se quiser fechar agora, nossa chave Pix é ${pixKey}. Assim que mandar o comprovante por aqui, já confirmamos.`,
-        },
-      ],
-    },
-    {
-      id: 'flow_janela_agenda_prazo',
-      title: signals.detectedSignals.includes('has_duration_or_service') ? 'Confirmação de Horário & Preparo' : 'Prazo de Entrega & Janela de Envio',
-      intentTag: 'schedule_window',
-      status: 'pending_review',
-      enabledInBot: true,
-      sampleCustomerTrigger: 'Para quando vocês conseguem entregar ou atender?',
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Disponibilidade real',
-          body:
-            signals.detectedSignals.includes('has_duration_or_service')
-              ? `Temos horários disponíveis de segunda a sábado para ${flagship?.name || 'atendimento'}. Confirmamos a vaga assim que você escolher o turno.`
-              : `Trabalhamos com janelas agendadas de entrega e retirada para garantir qualidade. Para hoje ainda temos horários abertos na janela da tarde.`,
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Confirmação',
-          body: 'Qual turno funciona melhor para você (manhã 09h-12h ou tarde 14h-18h)?',
-        },
-      ],
-    },
-    {
-      id: 'flow_pos_venda_rastreio',
-      title: 'Pós-Venda, Retorno & Acompanhamento',
-      intentTag: 'post_sale_followup',
-      status: 'pending_review',
-      enabledInBot: true,
-      sampleCustomerTrigger: 'Já paguei / quero acompanhar meu pedido.',
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Confirmação imediata',
-          body: 'Recebemos seu comprovante! Seu pedido #{numero_pedido} já entrou na fila de preparo da equipe.',
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Acompanhamento',
-          body: 'Assim que sair para entrega ou ficar pronto para retirada, te aviso por aqui com os detalhes.',
-        },
-      ],
-    },
-  ];
-
-  const extraByFocus = [
-    {
-      id: `flow_objecao_preco_${Date.now().toString(36).slice(-4)}`,
-      title: focus === 'objecao' ? 'Contorno de Dúvida sobre Valor & Garantia' : 'Sugestão de Complemento na Conversa',
-      intentTag: focus === 'objecao' ? 'objection_handling' : 'smart_upsell',
-      status: 'pending_review',
-      enabledInBot: true,
-      sampleCustomerTrigger: focus === 'objecao' ? 'Achei um pouco caro / tenho dúvida se resolve' : 'Tem algo para combinar junto?',
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Argumento real da loja',
-          body:
-            focus === 'objecao'
-              ? `Entendo! Em ${storeName} trabalhamos com padrão completo em ${flagship?.name || 'cada atendimento'} e acompanhamento direto do início ao fim.`
-              : `Quem leva ${flagship?.name || 'esse item'} costuma adicionar ${second?.name || 'uma opção complementar'} no mesmo frete/janela com vantagem no Pix.`,
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Chamada leve',
-          body: 'Quer que eu já calcule o valor fechado das duas opções para você comparar sem compromisso?',
-        },
-      ],
-    },
-    {
-      id: `flow_recuperacao_${Date.now().toString(36).slice(-4)}`,
-      title: 'Retomada Leve após Orçamento sem Resposta',
-      intentTag: 'gentle_recovery',
-      status: 'pending_review',
-      enabledInBot: true,
-      sampleCustomerTrigger: '(Cliente visualizou orçamento há 2h e não respondeu)',
-      steps: [
-        {
-          stepOrder: 1,
-          role: 'assistant',
-          label: 'Retomada sem pressão',
-          body: `Oi! Passando só para saber se ficou alguma dúvida sobre ${flagship?.name || 'o seu orçamento'} na ${storeName}.`,
-        },
-        {
-          stepOrder: 2,
-          role: 'assistant',
-          label: 'Facilidade de resposta',
-          body: 'Se quiser reservar a janela de hoje, basta responder por aqui que já deixo separado para você.',
-        },
-      ],
-    },
-  ];
-
-  const seen = new Set((existingTitles || []).map((t) => normText(t)));
-  const candidatePool = focus === 'geral' ? baseFlows : [...extraByFocus, ...baseFlows];
-  return candidatePool.filter((f) => !seen.has(normText(f.title)));
 }

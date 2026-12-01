@@ -7,6 +7,7 @@ import { buildOrRefreshGraph } from './cg/ast-compiler.mjs';
 import { buildShardedMicroMission } from './cg/cluster-factory.mjs';
 import { guardTestIds, runCoherenceLint } from './cg/coherence-guardian.mjs';
 import { buildContextCapsule, computeImpact } from './cg/context-engine.mjs';
+import { resolveTaskContexts } from './cg/context-router.mjs';
 import { parseGoalToMission } from './cg/intent-parser.mjs';
 import { evolveFromLedger, readNextMissionStep, updateMissionState } from './cg/state-updater.mjs';
 
@@ -168,6 +169,10 @@ async function main() {
       });
       break;
     }
+    case 'route-task': {
+      out = await resolveTaskContexts(ROOT_DIR, String(args.prompt || args._[1] || ''));
+      break;
+    }
     case 'impact': {
       out = await computeImpact(ROOT_DIR, { target: String(args.target || '') });
       break;
@@ -219,7 +224,7 @@ async function main() {
     default:
       out = {
         ok: false,
-        commands: ['index', 'lint', 'decompose', 'next', 'triage', 'impact', 'guard-testids', 'verify-micro', 'update-state', 'verify', 'evolve'],
+        commands: ['index', 'lint', 'decompose', 'next', 'triage', 'route-task', 'impact', 'guard-testids', 'verify-micro', 'update-state', 'verify', 'evolve'],
       };
   }
 

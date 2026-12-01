@@ -19,7 +19,6 @@ import type { SidebarTab } from './Sidebar';
 const TAB_BREADCRUMB_MAP: Record<SidebarTab, { root: string; section: string }> = {
   store: { root: 'Minha Loja', section: 'Vitrine & Estúdio' },
   whatsapp: { root: 'WhatsApp', section: 'Atendimento Automático' },
-  dashboard: { root: 'Pedidos', section: 'Visão Geral' },
   settings: { root: 'Ajustes', section: 'Conta & Integrações' },
   admin: { root: 'Admin', section: 'Operação & Suporte' },
 };

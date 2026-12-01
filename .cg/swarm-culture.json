@@ -1,0 +1,72 @@
+{
+  "version": "1.0.0",
+  "mandates": [
+    "Leia _context.yaml e o chat recente antes de abrir múltiplos arquivos.",
+    "Exponha utilitários em shared/ ou server/stores/ com nome e tipagem claros; nunca enterre lógica reutilizável em modais.",
+    "Analise falhas com múltiplas lentes (Artista Analítico, Artista Criativo, Guardião de Ontologia, Lente Leigo) antes de sintetizar 1 delta.",
+    "Promova ações aprendidas para a cultura somente após teste real passar."
+  ],
+  "lenses": [
+    { "id": "analytical_artist", "label": "Artista Analítico", "focus": "Contraste AA, L>=0.75, alinhamento em px, 2 colunas mobile" },
+    { "id": "creative_architect", "label": "Artista Criativo-Interativo", "focus": "Materialidade física, topologias autorais e microinteração" },
+    { "id": "ontology_guardian", "label": "Guardião de Ontologia", "focus": "SKUs reais, schemas CG/1.0, propagação de revisões e lock 409" },
+    { "id": "merchant_clarity", "label": "Lente do Lojista Leigo", "focus": "White-label real, clareza de ação e feedback humano no Time-Lapse" },
+    { "id": "synthesis_orchestrator", "label": "Orquestrador Superior", "focus": "Sintetizar os 4 laudos em 1 delta coerente sem slop nem inventos" }
+  ],
+  "learnedActions": [
+    {
+      "id": "ACT-VALIDATE-CG1",
+      "callable": "validateCg1Artifact(kind, data)",
+      "file": "shared/schemas/cg1/validator.mjs",
+      "wave": "Onda 1",
+      "verified": true,
+      "verifyCmd": "node --test tests/unit/cg1-and-session-xray.test.mjs",
+      "usedBy": ["catalog-store", "catalog-batch-enricher", "intent-compiler", "harness", "inspector-delta"]
+    },
+    {
+      "id": "ACT-SESSION-XRAY",
+      "callable": "appendSessionTimelineEvent(...) / querySessionTimeline(...)",
+      "file": "server/crash-telemetry.mjs",
+      "wave": "Onda 1",
+      "verified": true,
+      "verifyCmd": "GET /api/admin/sessions/:sessionId/xray",
+      "usedBy": ["supabase-client", "support-and-qr", "workspace", "catalog-batch-enricher"]
+    },
+    {
+      "id": "ACT-MULTI-XLSX",
+      "callable": "ingestMultipleSpreadsheets / resolveCatalogConflicts / restoreLastCatalogSnapshot",
+      "file": "server/stores/catalog-store.mjs",
+      "wave": "Onda 2",
+      "verified": true,
+      "verifyCmd": "node --test tests/unit/onda2-multi-xlsx-enricher.test.mjs",
+      "usedBy": ["workspace", "useMultiSpreadsheetQueue", "UniversalCatalogXlsxModal"]
+    },
+    {
+      "id": "ACT-CATALOG-ENRICH-100",
+      "callable": "enrichCatalogInBatches({ catalogDoc, ... })",
+      "file": "server/catalog-batch-enricher.mjs",
+      "wave": "Onda 2",
+      "verified": true,
+      "verifyCmd": "POST /api/workspace/catalog/enrich-batch",
+      "usedBy": ["useMultiSpreadsheetQueue", "UniversalCatalogXlsxModal"]
+    },
+    {
+      "id": "ACT-COLOR-MATH",
+      "callable": "contrastRatioHex / relativeLuminanceHex / mixHexColor",
+      "file": "shared/color-math.mjs",
+      "wave": "Pré-Onda",
+      "verified": true,
+      "verifyCmd": "node --test tests/unit/onda4-storefront-editor.test.mjs",
+      "usedBy": ["atomic-grammar", "composer-schema", "logoColorExtractor"]
+    },
+    {
+      "id": "ACT-ORDERS-MUTEX",
+      "callable": "mutateOrders(directory, io, mutator)",
+      "file": "server/stores/orders-store.mjs",
+      "wave": "Pré-Onda",
+      "verified": true,
+      "verifyCmd": "node --test tests/unit/onda5-orders-global-ai.test.mjs",
+      "usedBy": ["workspace", "ai-sofia-local", "ai-global-agent"]
+    }
+  ]
+}

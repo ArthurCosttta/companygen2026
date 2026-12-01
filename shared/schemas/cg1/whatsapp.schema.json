@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "whatsapp.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "cg/1.0"
+    },
+    "storeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "publicationRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "catalogRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "messages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "titulo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "category": {
+            "enum": [
+              "welcome",
+              "discovery",
+              "recommendation",
+              "kit",
+              "abandoned",
+              "campaign",
+              "experience",
+              "aftercare",
+              "reactivation"
+            ]
+          },
+          "objective": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 240
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "uniqueItems": true
+          },
+          "sampleCustomerTrigger": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "mode": {
+            "enum": [
+              "inbound",
+              "opt_in_event"
+            ]
+          },
+          "event": {
+            "enum": [
+              "incoming_message",
+              "cart_abandoned",
+              "campaign_opt_in",
+              "order_delivered",
+              "reorder_due",
+              "reactivation_opt_in"
+            ]
+          },
+          "pageId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "skus": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "promotionId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requiredContext": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "customer_name",
+                "selected_sku",
+                "confirmed_price",
+                "published_url",
+                "confirmed_order",
+                "consent",
+                "active_promotion"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 7,
+            "uniqueItems": true
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "NOME",
+                "PRODUTO",
+                "PRECO",
+                "LINK",
+                "PEDIDO"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 5,
+            "uniqueItems": true
+          },
+          "response": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "expectedReply": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "delivery": {
+            "enum": [
+              "template",
+              "flow"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "titulo",
+          "category",
+          "objective",
+          "triggers",
+          "sampleCustomerTrigger",
+          "mode",
+          "event",
+          "pageId",
+          "skus",
+          "promotionId",
+          "requiredContext",
+          "variables",
+          "response",
+          "expectedReply",
+          "delivery"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 30,
+      "maxItems": 30
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "storeId",
+    "publicationRevision",
+    "catalogRevision",
+    "messages"
+  ],
+  "additionalProperties": false
+}

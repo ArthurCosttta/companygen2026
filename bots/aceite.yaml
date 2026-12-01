@@ -1,0 +1,26 @@
+version: 1.0
+rules:
+  - id: zero_live_preview
+    description: Nenhuma tela do onboarding renderiza mini-loja ao vivo.
+  - id: max_3_blocks_per_screen
+    description: Cada tela exibe no maximo 3 blocos (1 grande + 2 de apoio).
+  - id: one_hero_per_screen
+    description: Cada tela define exatamente 1 bloco heroi dominante.
+  - id: lucide_2px_icons
+    description: Todos os icones usam Lucide com strokeWidth 2.
+  - id: mckinsey_conclusion_titles
+    description: Todo titulo de tela traz conclusao com numero real.
+  - id: mece_max_3_options
+    description: Conjuntos de escolha nao ultrapassam 3 opcoes MECE.
+  - id: step5_max_150_words
+    description: A Etapa 5 contem no maximo 150 palavras visiveis.
+  - id: step5_3_groups
+    description: As secoes da Etapa 5 estao agrupadas em Capa, Vitrine e Fechamento.
+  - id: zero_contradictions
+    description: Nenhuma contradicao com Etapas 1 a 3 (itens, WhatsApp, nicho, nome).
+  - id: zero_hex_exposed
+    description: Nenhum codigo hex visivel para o lojista.
+  - id: zero_sob_consulta
+    description: Nenhuma tela extra ou preco principal exibe Sob consulta no fluxo.
+  - id: zero_false_under_1_min
+    description: Selo Menos de 1 min nao aparece nas Etapas 4 e 5.

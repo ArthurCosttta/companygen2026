@@ -11,7 +11,6 @@ import {
   Search,
   Settings,
   ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Store,
   Sun,
@@ -121,15 +120,6 @@ export function CommandPaletteModal({
         keywords: 'whatsapp atendimento automatico qr code conversas',
         icon: MessageSquare,
         run: () => onSelectTab('whatsapp'),
-      },
-      {
-        id: 'nav-dashboard',
-        group: 'Navegação',
-        label: 'Pedidos & Métricas',
-        hint: 'Kanban & Caixa',
-        keywords: 'pedidos dashboard vendas kanban caixa entregas',
-        icon: ShoppingBag,
-        run: () => onSelectTab('dashboard'),
       },
       {
         id: 'nav-settings',

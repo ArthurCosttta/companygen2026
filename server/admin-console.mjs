@@ -30,7 +30,11 @@ import { BoundedTtlMap } from './middleware/bounded-map.mjs';
 import { sendEmail } from './email-mailer.mjs';
 import { creditsAddedEmail } from './email-templates.mjs';
 import { loadStorefrontSnapshot } from './public-storefront-loader.mjs';
-import { queryCrashTelemetryLogs, updateCrashTelemetryStatus } from './crash-telemetry.mjs';
+import {
+  queryCrashTelemetryLogs,
+  querySessionTimeline,
+  updateCrashTelemetryStatus,
+} from './crash-telemetry.mjs';
 
 const REASON_LABELS_PT = Object.freeze({
   support_comp: 'Compensação de Suporte',
@@ -92,12 +96,10 @@ async function persistRegistryKeyToCloud({ key, value, fetchImpl = globalThis.fe
 }
 
 export const UNIT_ECONOMICS_CONFIG = Object.freeze({
-  COST_GLM_PAGE_USD: Number(process.env.CG_COST_GLM_PAGE_USD || 0.015),
-  COST_RUNPOD_IMAGE_USD: Number(process.env.CG_COST_RUNPOD_IMAGE_USD || 0.012),
+  COST_DEEPSEEK_PAGE_USD: Number(process.env.CG_COST_DEEPSEEK_PAGE_USD || 0.015),
   USD_TO_BRL: Number(process.env.CG_USD_TO_BRL || 5.8),
   KIWIFY_FEE_PCT: Number(process.env.CG_KIWIFY_FEE_PCT || 0.0899),
-  COST_GLM_PAGE_CENTS: Math.round(Number(process.env.CG_COST_GLM_PAGE_USD || 0.015) * Number(process.env.CG_USD_TO_BRL || 5.8) * 100),
-  COST_RUNPOD_IMAGE_CENTS: Math.round(Number(process.env.CG_COST_RUNPOD_IMAGE_USD || 0.012) * Number(process.env.CG_USD_TO_BRL || 5.8) * 100),
+  COST_DEEPSEEK_PAGE_CENTS: Math.round(Number(process.env.CG_COST_DEEPSEEK_PAGE_USD || 0.015) * Number(process.env.CG_USD_TO_BRL || 5.8) * 100),
   COST_WHATSAPP_REPLY_CENTS: 1,
 });
 
@@ -130,12 +132,16 @@ const DEFAULT_FEATURE_FLAGS = Object.freeze({
   },
 });
 
+const DEFAULT_DESKTOP_DOWNLOAD_URL =
+  'https://storage.googleapis.com/companygen-releases/CompanyGen-Setup-1.1.0.exe';
+
 const DEFAULT_DESKTOP_POLICY = Object.freeze({
   minSupportedVersion: '1.0.0',
-  latestVersion: '1.0.0',
+  latestVersion: '1.1.0',
   forceUpdate: false,
-  downloadUrl: 'https://companygen.store/download',
-  releaseNotes: 'Versão estável Desktop Windows com bandeja ativa e motor Sofia.',
+  downloadUrl: DEFAULT_DESKTOP_DOWNLOAD_URL,
+  releaseNotes:
+    'CompanyGen Desktop 1.1.0 Universal Windows (x64, x86 32-bit e ARM64) com bandeja ativa, áudio PTT local e motor WhatsApp.',
 });
 
 export function decodeJwtClaims(bearer) {
@@ -492,7 +498,7 @@ function estimateLedgerEconomics(ledger = []) {
   let grossRevenueCents = 0;
   let aiCostCents = 0;
   const recent24hMs = Date.now() - 24 * 60 * 60 * 1000;
-  const refunds24h = { glm: 0, runpod: 0, smtp: 0, other: 0, total: 0 };
+  const refunds24h = { deepseek: 0, smtp: 0, other: 0, total: 0 };
 
   for (const entry of Array.isArray(ledger) ? ledger : []) {
     const delta = Number(entry?.delta || 0);
@@ -508,10 +514,8 @@ function estimateLedgerEconomics(ledger = []) {
       const revCents = Number(entry?.metadata?.priceCents || 0);
       grossRevenueCents -= revCents > 0 ? revCents : Math.round(Math.abs(delta) * 45);
     } else if (delta < 0) {
-      if (action.includes('image') || op === 'generate_image' || op === 'debit_generate_image_schnell' || op === 'debit_generate_hero_dev' || op === 'debit_edit_image_qwen') {
-        aiCostCents += UNIT_ECONOMICS_CONFIG.COST_RUNPOD_IMAGE_CENTS;
-      } else if (action.includes('storefront') || action.includes('subpage') || op === 'generate_storefront' || op === 'debit_generate_full_storefront') {
-        aiCostCents += UNIT_ECONOMICS_CONFIG.COST_GLM_PAGE_CENTS;
+      if (action.includes('storefront') || action.includes('subpage') || op === 'generate_storefront' || op === 'debit_generate_full_storefront') {
+        aiCostCents += UNIT_ECONOMICS_CONFIG.COST_DEEPSEEK_PAGE_CENTS;
       } else if (action.includes('whatsapp') || op === 'whatsapp_reply_consumed' || op === 'debit_glm_whatsapp') {
         aiCostCents += UNIT_ECONOMICS_CONFIG.COST_WHATSAPP_REPLY_CENTS;
       } else {
@@ -521,9 +525,8 @@ function estimateLedgerEconomics(ledger = []) {
 
     if ((op === 'failure_refund' || op.startsWith('refund_')) && atMs >= recent24hMs) {
       const provider = String(entry?.metadata?.provider || '').toLowerCase();
-      if (provider.includes('runpod') || action.includes('image')) refunds24h.runpod += 1;
-      else if (provider.includes('smtp') || action.includes('email')) refunds24h.smtp += 1;
-      else if (provider.includes('glm') || action.includes('storefront') || action.includes('whatsapp')) refunds24h.glm += 1;
+      if (provider.includes('smtp') || action.includes('email')) refunds24h.smtp += 1;
+      else if (provider.includes('deepseek') || action.includes('storefront') || action.includes('whatsapp')) refunds24h.deepseek += 1;
       else refunds24h.other += 1;
       refunds24h.total += 1;
     }
@@ -585,12 +588,85 @@ export async function handlePublicOrUserFleetRoutes(req, res, ctx) {
   if (pathname === '/api/desktop/release-policy') {
     if (req.method !== 'GET') throw new ApiError(405, 'Método indisponível.');
     const registry = normalizeAdminRegistry(await readJsonFile(registryPath, emptyAdminRegistry()));
-    return send(res, 200, { ok: true, policy: registry.desktopPolicy });
+    const policy = {
+      ...registry.desktopPolicy,
+      latestVersion:
+        !registry.desktopPolicy?.latestVersion || registry.desktopPolicy.latestVersion === '1.0.0'
+          ? DEFAULT_DESKTOP_POLICY.latestVersion
+          : registry.desktopPolicy.latestVersion,
+      downloadUrl:
+        !registry.desktopPolicy?.downloadUrl ||
+        registry.desktopPolicy.downloadUrl === 'https://companygen.store/download'
+          ? DEFAULT_DESKTOP_DOWNLOAD_URL
+          : registry.desktopPolicy.downloadUrl,
+    };
+    return send(res, 200, { ok: true, policy });
+  }
+
+  if (pathname === '/api/desktop/install.cmd') {
+    if (!['GET', 'HEAD'].includes(req.method || 'GET')) throw new ApiError(405, 'Método indisponível.');
+    const originBase = resolveBrandedServerOrigin(req);
+    const exeUrl = `${originBase}/api/desktop/download?os=win`;
+    const cmdScript = [
+      '@echo off',
+      'setlocal',
+      'chcp 65001 >nul 2>&1',
+      'echo [CompanyGen] Baixando instalador universal Windows (64-bit, 32-bit x86 e ARM64)...',
+      'set "CG_OUT=%TEMP%\\CompanyGen-Setup-1.1.0.exe"',
+      `set "CG_URL=${exeUrl}"`,
+      'where curl.exe >nul 2>&1',
+      'if %errorlevel%==0 (',
+      '  curl.exe -fL --retry 3 "%CG_URL%" -o "%CG_OUT%"',
+      ') else (',
+      '  powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri \'%CG_URL%\' -OutFile \'%CG_OUT%\'"',
+      ')',
+      'if not exist "%CG_OUT%" (',
+      '  echo [CompanyGen] Falha ao baixar o instalador. Tente pelo navegador: %CG_URL%',
+      '  pause',
+      '  exit /b 1',
+      ')',
+      'echo [CompanyGen] Abrindo instalador...',
+      'start "" "%CG_OUT%"',
+      'exit /b 0',
+      '',
+    ].join('\r\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Length': String(Buffer.byteLength(cmdScript, 'utf8')),
+      'Content-Disposition': 'attachment; filename="instalar-companygen.cmd"',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(req.method === 'HEAD' ? undefined : cmdScript);
+    return true;
+  }
+
+  if (pathname === '/api/desktop/install.ps1') {
+    if (!['GET', 'HEAD'].includes(req.method || 'GET')) throw new ApiError(405, 'Método indisponível.');
+    const originBase = resolveBrandedServerOrigin(req);
+    const exeUrl = `${originBase}/api/desktop/download?os=win`;
+    const psScript = [
+      '$ErrorActionPreference = "Stop"',
+      '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12',
+      '$out = Join-Path $env:TEMP "CompanyGen-Setup-1.1.0.exe"',
+      `Write-Host "[CompanyGen] Baixando instalador universal Windows..."`,
+      `Invoke-WebRequest -Uri "${exeUrl}" -OutFile $out`,
+      'Write-Host "[CompanyGen] Iniciando instalador em $out..."',
+      'Start-Process -FilePath $out',
+      '',
+    ].join('\r\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Length': String(Buffer.byteLength(psScript, 'utf8')),
+      'Content-Disposition': 'inline; filename="instalar-companygen.ps1"',
+      'Cache-Control': 'no-cache',
+    });
+    res.end(req.method === 'HEAD' ? undefined : psScript);
+    return true;
   }
 
   if (pathname === '/api/desktop/download') {
     if (!['GET', 'HEAD'].includes(req.method || 'GET')) throw new ApiError(405, 'Método indisponível.');
-    const targetOs = String(url.searchParams.get('os') || 'win64').toLowerCase();
+    const targetOs = String(url.searchParams.get('os') || 'win').toLowerCase();
     const originBase = resolveBrandedServerOrigin(req);
 
     if (targetOs === 'mac' || targetOs === 'linux') {
@@ -629,15 +705,33 @@ export async function handlePublicOrUserFleetRoutes(req, res, ctx) {
       return true;
     }
 
+    const exeBase =
+      'https://storage.googleapis.com/companygen-releases';
+    const targetRemoteExe =
+      targetOs === 'win32'
+        ? `${exeBase}/CompanyGen-Setup-1.1.0-ia32.exe`
+        : targetOs === 'win64'
+          ? `${exeBase}/CompanyGen-Setup-1.1.0-x64.exe`
+          : DEFAULT_DESKTOP_DOWNLOAD_URL;
     const downloadFilename =
       targetOs === 'win32'
-        ? 'CompanyGen-Windows-32bit-Leve-1.1.0.exe'
-        : 'CompanyGen-Windows-64bit-1.1.0.exe';
+        ? 'CompanyGen-Setup-1.1.0-ia32.exe'
+        : targetOs === 'win-arm64' || targetOs === 'arm64'
+          ? 'CompanyGen-Windows-ARM64-1.1.0.exe'
+          : targetOs === 'win64'
+            ? 'CompanyGen-Setup-1.1.0-x64.exe'
+            : 'CompanyGen-Setup-1.1.0.exe';
     const projectDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-    const localCandidates = [
-      path.join(projectDir, 'release', 'CompanyGen-Setup-1.1.0.exe'),
-      path.join(projectDir, 'dist', 'downloads', 'CompanyGen-Setup-1.1.0.exe'),
-    ];
+    const localCandidates =
+      targetOs === 'win32'
+        ? [path.join(projectDir, 'release', 'CompanyGen-Setup-1.1.0-ia32.exe')]
+        : targetOs === 'win64'
+          ? [path.join(projectDir, 'release', 'CompanyGen-Setup-1.1.0-x64.exe')]
+          : [
+              path.join(projectDir, 'release', 'CompanyGen-Setup-1.1.0.exe'),
+              path.join(projectDir, 'release', 'CompanyGen Setup 1.1.0.exe'),
+              path.join(projectDir, 'dist', 'downloads', 'CompanyGen-Setup-1.1.0.exe'),
+            ];
     for (const exePath of localCandidates) {
       const info = await stat(exePath).catch(() => null);
       if (info && info.isFile() && info.size > 0) {
@@ -657,11 +751,16 @@ export async function handlePublicOrUserFleetRoutes(req, res, ctx) {
     }
 
     const registry = normalizeAdminRegistry(await readJsonFile(registryPath, emptyAdminRegistry()));
+    const rawPolicyUrl = String(registry?.desktopPolicy?.downloadUrl || '').trim();
     const hostedFallback =
-      registry?.desktopPolicy?.downloadUrl && /^https?:\/\//i.test(registry.desktopPolicy.downloadUrl)
-        ? registry.desktopPolicy.downloadUrl
-        : `${originBase}/downloads/CompanyGen-Setup-1.1.0.exe`;
-    res.writeHead(302, { Location: hostedFallback });
+      targetOs === 'win32' || targetOs === 'win64'
+        ? targetRemoteExe
+        : rawPolicyUrl &&
+            /^https?:\/\//i.test(rawPolicyUrl) &&
+            rawPolicyUrl !== 'https://companygen.store/download'
+          ? rawPolicyUrl
+          : DEFAULT_DESKTOP_DOWNLOAD_URL;
+    res.writeHead(302, { Location: hostedFallback, 'Cache-Control': 'no-cache' });
     res.end();
     return true;
   }
@@ -1007,11 +1106,8 @@ export async function handleAdminRoutes(req, res, ctx) {
       .reverse();
     const invites = cloudInvites.length > 0 ? cloudInvites : localInvites;
 
-    const legacyRegistryRaw = await readJsonFile(path.join(root, '_admin', 'admin_registry.json'), null);
-    const legacyIncidents = Array.isArray(legacyRegistryRaw?.incidents) ? legacyRegistryRaw.incidents : [];
     const seenIncidentIds = new Set(registry.incidents.map((inc) => inc?.id).filter(Boolean));
     const mergedIncidents = [
-      ...legacyIncidents.filter((inc) => inc && !seenIncidentIds.has(inc.id)),
       ...registry.incidents,
       ...cloudIncidents.filter((inc) => !seenIncidentIds.has(inc.id)),
     ]
@@ -1071,14 +1167,10 @@ export async function handleAdminRoutes(req, res, ctx) {
     const kiwifyEvents = (Array.isArray(localKiwifyRaw) ? localKiwifyRaw : []).slice(-100).reverse();
 
     const engineHealth = {
-      glm: {
-        status: allEcon.refunds24h.glm > 3 ? 'degraded' : 'healthy',
-        avgLatencyMs: Number(process.env.CG_GLM_AVG_LATENCY_MS || 840),
-        fallbackRatePct: allEcon.refunds24h.glm > 0 ? Math.min(100, allEcon.refunds24h.glm * 5) : 0,
-      },
-      runpod: {
-        status: allEcon.refunds24h.runpod > 3 ? 'degraded' : 'healthy',
-        queueDepth: 0,
+      deepseek: {
+        status: allEcon.refunds24h.deepseek > 3 ? 'degraded' : 'healthy',
+        avgLatencyMs: Number(process.env.CG_DEEPSEEK_AVG_LATENCY_MS || 840),
+        fallbackRatePct: allEcon.refunds24h.deepseek > 0 ? Math.min(100, allEcon.refunds24h.deepseek * 5) : 0,
       },
       smtp: {
         status: mergedIncidents.some((inc) => inc?.type === 'KIWIFY_EMAIL_ERROR') ? 'degraded' : 'healthy',
@@ -2094,6 +2186,23 @@ export async function handleAdminRoutes(req, res, ctx) {
       return send(res, 200, { ok: true });
     }
     throw new ApiError(405, 'Método indisponível.');
+  }
+
+  // GET /api/admin/sessions/:sessionId/xray (Raio-X completo de uma sessão SES-XXXX)
+  if (pathname.startsWith('/api/admin/sessions/') && pathname.endsWith('/xray')) {
+    if (req.method !== 'GET') throw new ApiError(405, 'Método indisponível.');
+    const parts = pathname.split('/');
+    const targetSessionId = decodeURIComponent(parts[4] || '').trim();
+    const targetUserId = url.searchParams.get('userId') || '';
+    const limit = Number(url.searchParams.get('limit') || 100);
+    const xray = await querySessionTimeline({
+      root,
+      userId: targetUserId,
+      sessionId: targetSessionId,
+      limit,
+    });
+    if (!xray.ok) throw new ApiError(400, 'sessionId inválido para consulta de Raio-X.');
+    return send(res, 200, xray);
   }
 
   // GET /api/admin/logs/crashes (Telemetria Contextual de Crashs & Stack Completo)

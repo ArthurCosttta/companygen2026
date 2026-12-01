@@ -1,0 +1,12 @@
+container: shared/schemas/cg1
+domain: storefront
+purpose: "10 JSON Schemas oficiais CG/1.0 + validador deterministico zero-dependencia (validateCg1Artifact)."
+owns_state:
+  - contract:immutable_json_schemas
+entrypoints:
+  validator.mjs: "Validador Draft 2020-12 local com resolucao de $ref relativo"
+  validator.d.mts: "Tipagem TypeScript do validador CG/1.0"
+invariants:
+  - "Todos os artefatos entre etapas (brief-input, proposal, approved-brief, delta, repair-envelope, whatsapp) DEVEM passar por validateCg1Artifact"
+verify:
+  - "node --test tests/unit/cg1-and-session-xray.test.mjs"

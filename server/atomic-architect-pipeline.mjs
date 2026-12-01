@@ -248,7 +248,7 @@ export async function huntCatalogProductImage({
 
 /**
  * Busca apenas fotos reais exatas na web quando o SKU não trouxe foto própria.
- * NUNCA gera foto de produto com RunPod nem copia foto de um produto para outro SKU sem foto.
+ * Nunca gera foto de produto nem copia foto de outro SKU para um item sem foto.
  */
 export async function enrichCatalogProductsMedia({
   products = [],
@@ -266,7 +266,7 @@ export async function enrichCatalogProductsMedia({
     }
   }
   if (missingIndices.length === 0 || !generateImages) {
-    return { products: list, enrichedCount: 0, runpodCount: 0, webHuntCount: 0, fallbackAssetCount: 0 };
+    return { products: list, enrichedCount: 0, generatedImageCount: 0, webHuntCount: 0, fallbackAssetCount: 0 };
   }
 
   let webHuntCount = 0;
@@ -297,7 +297,7 @@ export async function enrichCatalogProductsMedia({
   return {
     products: list,
     enrichedCount: webHuntCount,
-    runpodCount: 0,
+    generatedImageCount: 0,
     webHuntCount,
     fallbackAssetCount: 0,
   };

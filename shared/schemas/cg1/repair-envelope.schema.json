@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "repair-envelope.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "cg/1.0"
+    },
+    "storeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "baseRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "status": {
+      "enum": [
+        "ready",
+        "needs_input",
+        "needs_engine_change"
+      ]
+    },
+    "question": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "deltas": {
+      "type": "array",
+      "items": {
+        "$ref": "delta.schema.json"
+      },
+      "minItems": 0,
+      "maxItems": 5
+    },
+    "pageReplacements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "pageId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "html": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 250000
+          }
+        },
+        "required": [
+          "pageId",
+          "html"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0,
+      "maxItems": 5
+    },
+    "manifest": {
+      "anyOf": [
+        {
+          "$ref": "manifest.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "storeId",
+    "baseRevision",
+    "status",
+    "question",
+    "deltas",
+    "pageReplacements",
+    "manifest"
+  ],
+  "additionalProperties": false
+}

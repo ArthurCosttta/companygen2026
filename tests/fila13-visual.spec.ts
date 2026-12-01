@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 // @ts-expect-error JS module without .d.ts
-import { buildWebviewPollScript } from '../shared/whatsapp-webview-script.mjs';
+import { buildWebviewPollScript } from '../shared/whatsapp-webview/index.mjs';
 
 interface PollOutcome {
   action?: string;

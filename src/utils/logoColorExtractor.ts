@@ -1,3 +1,10 @@
+import {
+  rgbToHex as sharedRgbToHex,
+  hexToRgb as sharedHexToRgb,
+  relativeLuminanceRgb,
+  contrastRatioHex,
+} from '../../shared/color-math.mjs';
+
 export interface BrandPaletteExtractionResult {
   primaryHex: string;
   accentHex: string;
@@ -7,55 +14,22 @@ export interface BrandPaletteExtractionResult {
 
 const DEFAULT_PRIMARY_HEX = '#0867E8';
 const DEFAULT_ACCENT_HEX = '#24A677';
-
-function clampChannel(val: number): number {
-  return Math.max(0, Math.min(255, Math.round(val)));
-}
+const LOGO_RGB_FALLBACK = { r: 8, g: 103, b: 232 };
 
 export function rgbToHex(r: number, g: number, b: number): string {
-  const rr = clampChannel(r).toString(16).padStart(2, '0');
-  const gg = clampChannel(g).toString(16).padStart(2, '0');
-  const bb = clampChannel(b).toString(16).padStart(2, '0');
-  return `#${rr}${gg}${bb}`.toUpperCase();
+  return sharedRgbToHex(r, g, b);
 }
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const clean = String(hex || '')
-    .trim()
-    .replace(/^#/, '');
-  if (clean.length === 3) {
-    return {
-      r: parseInt(clean[0] + clean[0], 16) || 0,
-      g: parseInt(clean[1] + clean[1], 16) || 0,
-      b: parseInt(clean[2] + clean[2], 16) || 0,
-    };
-  }
-  if (clean.length === 6) {
-    return {
-      r: parseInt(clean.slice(0, 2), 16) || 0,
-      g: parseInt(clean.slice(2, 4), 16) || 0,
-      b: parseInt(clean.slice(4, 6), 16) || 0,
-    };
-  }
-  return { r: 8, g: 103, b: 232 };
+  return sharedHexToRgb(hex, LOGO_RGB_FALLBACK);
 }
 
 export function relativeLuminance(r: number, g: number, b: number): number {
-  const channel = (c: number) => {
-    const s = clampChannel(c) / 255;
-    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  return relativeLuminanceRgb(r, g, b);
 }
 
 export function contrastRatio(hex1: string, hex2: string): number {
-  const rgb1 = hexToRgb(hex1);
-  const rgb2 = hexToRgb(hex2);
-  const l1 = relativeLuminance(rgb1.r, rgb1.g, rgb1.b);
-  const l2 = relativeLuminance(rgb2.r, rgb2.g, rgb2.b);
-  const bright = Math.max(l1, l2);
-  const dark = Math.min(l1, l2);
-  return (bright + 0.05) / (dark + 0.05);
+  return contrastRatioHex(hex1, hex2, { fallback: LOGO_RGB_FALLBACK });
 }
 
 export function ensureAccessiblePrimaryHex(hex: string): {

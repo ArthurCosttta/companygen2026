@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://companygen.local/schemas/cg1/image-briefs.schema.json",
+  "title": "CG1 Image Briefs Compiler Output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "storeId", "baseRevision", "briefs"],
+  "properties": {
+    "schemaVersion": { "type": "string", "const": "cg/1.0" },
+    "storeId": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "baseRevision": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "briefs": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "placementId",
+          "assetKey",
+          "role",
+          "ratio",
+          "targetWidthPx",
+          "targetHeightPx",
+          "fit",
+          "lightSafeZone",
+          "negativeZoneHint",
+          "promptEn",
+          "negativePrompt",
+          "executionMode",
+          "requiresHumanFidelityCheck"
+        ],
+        "properties": {
+          "placementId": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "assetKey": { "type": "string", "minLength": 1, "maxLength": 140 },
+          "role": { "type": "string", "enum": ["hero", "editorial", "category", "product", "facade", "campaign", "other"] },
+          "ratio": { "type": "string", "minLength": 3, "maxLength": 16 },
+          "targetWidthPx": { "type": "integer", "minimum": 256, "maximum": 2048 },
+          "targetHeightPx": { "type": "integer", "minimum": 256, "maximum": 2048 },
+          "fit": { "type": "string", "enum": ["cover", "contain"] },
+          "lightSafeZone": { "type": "boolean" },
+          "negativeZoneHint": { "type": "string", "maxLength": 240 },
+          "promptEn": { "type": "string", "minLength": 10, "maxLength": 700 },
+          "negativePrompt": { "type": "string", "minLength": 5, "maxLength": 400 },
+          "executionMode": { "type": "string", "enum": ["auto_now", "on_demand_slot"] },
+          "requiresHumanFidelityCheck": { "type": "boolean" }
+        }
+      }
+    }
+  }
+}

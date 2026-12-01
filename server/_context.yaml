@@ -1,0 +1,24 @@
+container: server
+domain: backend
+purpose: "Servidor Express local + APIs de workspace, storefront/Formula-IR, Sofia WhatsApp, agente global, planilhas XLSX, acesso/Kiwify e admin."
+owns_state:
+  - disk:data/workspaces/*
+  - disk:data/_admin_registry.json
+entrypoints:
+  index.mjs: "Bootstrap HTTP/Express, seguranca/headers, montagem de rotas e crash telemetry"
+  workspace.mjs: "Rotas de workspace, catalogo, upload de midia e CRUD/import de pedidos (via server/stores/orders-store.mjs)"
+  whatsapp/core/handle-whatsapp-ai-routes.mjs: "Entrada das rotas de atendimento WhatsApp; módulos core classificam e validam respostas"
+  ai-global-agent.mjs: "Agente IA global (Ctrl+J) com leitura de catalogo e execucao de comandos no workspace"
+  ai-spreadsheet-engine.mjs: "Motor backend de planilha XLSX/CSV consumindo shared/xlsx/core.mjs e shared/formatters.mjs"
+  access-and-checkout.mjs: "Login, codigos de credito, checkout Kiwify e middleware ai-budget"
+  admin-console.mjs: "Console admin, fleet telemetry e registro de usuarios"
+  atomic-architect-pipeline.mjs: "Pipeline de geracao de paginas Formula-IR + GLM"
+  storefront-molde-fs.mjs: "Persistencia em disco dos moldes/paginas HTML da vitrine"
+  public-storefront-loader.mjs: "Carregador de loja publica por slug para SSR/SPA"
+invariants:
+  - "Toda escrita/leitura de orders.json deve passar por server/stores/orders-store.mjs"
+  - "Nenhuma rota deve expor secrets ou tokens de sessao em logs (usar pii-scrubber.mjs)"
+verify:
+  - "npm run typecheck"
+  - "node scripts/agent-ops.mjs verify"
+  - "node --test tests/unit/onda5-orders-global-ai.test.mjs tests/fila07-admin-kiwify-fleet-ci.test.mjs"

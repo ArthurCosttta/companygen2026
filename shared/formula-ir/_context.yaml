@@ -1,0 +1,14 @@
+container: shared/formula-ir
+domain: storefront
+purpose: "Schemas, matemática visual OKLCH, gramática atômica, perguntas de briefing e fallback neutro Formula-IR v9.0."
+entrypoints:
+  composer-schema.mjs: "Constantes v9, ícones permitidos, sanitizers URL/HREF e deriveThemeTokensFromHex."
+  visual-math-engine.mjs: "Sistema OKLCH (deriveOklchPaletteSystem), contraste WCAG (pickContrastInk, tuneHexForMinContrast) e escalas Utopia."
+  atomic-grammar.mjs: "Parser parseAtomSpec e resolução de superfície resolveSectionSurfaceTokens."
+  brief-questions.mjs: "Schema Zod e geração/reparo das 5 perguntas dinâmicas do onboarding."
+  spreadsheet-intelligence.mjs: "Classificação determinística de arquétipo por catálogo (classifyBusinessArchetype) e extração de fluxos/páginas."
+  neutral-fallback-v9.mjs: "Documento mínimo seguro ensureFormulaV9 / buildNeutralFallbackV9Document."
+invariants:
+  - "Todo módulo precisa funcionar igualmente em Node ESM (server/) e browser bundle (Vite)."
+verify:
+  - "npm run typecheck && node --test tests/unit/onda4-storefront-editor.test.mjs"

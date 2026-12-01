@@ -54,7 +54,7 @@ test.describe('Opção 1 — WhatsApp WebView Auto-Responder (DOM + Ponte Electr
     page,
   }) => {
     const scriptMod = (await import(
-      pathToFileURL(path.resolve(process.cwd(), 'desktop', 'whatsapp-webview-script.mjs')).href
+      pathToFileURL(path.resolve(process.cwd(), 'shared', 'whatsapp-webview', 'index.mjs')).href
     )) as WebviewScriptModule;
     const { buildWebviewIdentityScript, buildWebviewPollScript, buildWebviewSendScript } = scriptMod;
 
@@ -209,7 +209,7 @@ test.describe('Opção 1 — WhatsApp WebView Auto-Responder (DOM + Ponte Electr
     page,
   }) => {
     const scriptMod = (await import(
-      pathToFileURL(path.resolve(process.cwd(), 'desktop', 'whatsapp-webview-script.mjs')).href
+      pathToFileURL(path.resolve(process.cwd(), 'shared', 'whatsapp-webview', 'index.mjs')).href
     )) as WebviewScriptModule;
     const { buildWebviewPollScript, buildWebviewSendScript } = scriptMod;
 
@@ -596,7 +596,7 @@ test.describe('Opção 1 — WhatsApp WebView Auto-Responder (DOM + Ponte Electr
     page,
   }) => {
     const scriptMod = (await import(
-      pathToFileURL(path.resolve(process.cwd(), 'desktop', 'whatsapp-webview-script.mjs')).href
+      pathToFileURL(path.resolve(process.cwd(), 'shared', 'whatsapp-webview', 'index.mjs')).href
     )) as WebviewScriptModule;
     const { buildWebviewIdentityScript, buildWebviewPollScript } = scriptMod;
 
@@ -641,7 +641,7 @@ test.describe('Opção 1 — WhatsApp WebView Auto-Responder (DOM + Ponte Electr
     page,
   }) => {
     const scriptMod = (await import(
-      pathToFileURL(path.resolve(process.cwd(), 'desktop', 'whatsapp-webview-script.mjs')).href
+      pathToFileURL(path.resolve(process.cwd(), 'shared', 'whatsapp-webview', 'index.mjs')).href
     )) as WebviewScriptModule;
     const { buildWebviewPollScript } = scriptMod;
 
@@ -677,7 +677,7 @@ test.describe('Opção 1 — WhatsApp WebView Auto-Responder (DOM + Ponte Electr
     page,
   }) => {
     const scriptMod = (await import(
-      pathToFileURL(path.resolve(process.cwd(), 'desktop', 'whatsapp-webview-script.mjs')).href
+      pathToFileURL(path.resolve(process.cwd(), 'shared', 'whatsapp-webview', 'index.mjs')).href
     )) as WebviewScriptModule;
     const { buildWebviewPollScript, buildWebviewSendScript } = scriptMod;
 

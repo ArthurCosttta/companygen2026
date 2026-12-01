@@ -55,6 +55,7 @@ export const CatalogProductSchema = z.object({
   category: z.string().default('Geral'),
   description: z.string().default(''),
   priceCents: z.number().int().min(0),
+  priceConfirmed: z.boolean().default(true).optional(),
   variation: z.string().default('Padrão'),
   stock: z.number().int().min(0).default(0),
   stockQty: z.number().int().min(0).optional(),
@@ -280,11 +281,13 @@ export const BusinessProfileSchema = z.object({
     publishedAt: z.string().nullable().default(null),
     publicSlug: z.string().default(''),
     sourceRevision: z.number().int().min(0).default(0),
+    snapshotRequired: z.boolean().default(false),
   }).default({
     published: false,
     publishedAt: null,
     publicSlug: '',
     sourceRevision: 0,
+    snapshotRequired: false,
   }),
   storeLayout: z.object({
     storePrompt: z.string().default(''),

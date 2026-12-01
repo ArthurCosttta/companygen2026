@@ -1,0 +1,16 @@
+container: server/stores
+domain: core
+purpose: "Repositórios single-writer com lock por diretório para evitar race conditions em JSONs compartilhados."
+owns_state:
+  - disk:orders.json
+  - disk:catalog.json
+entrypoints:
+  orders-store.mjs: "Mutex por diretório + readOrders, writeOrders e mutateOrders."
+  catalog-store.mjs: "Ingestão multi-planilha (1..5 arquivos), merge por SKU exato, resolução de conflitos, SHA-256 e snapshot Undo."
+how_it_works:
+  - "workspace.mjs (Kanban), whatsapp/core/handle-whatsapp-ai-routes.mjs (WhatsApp D1) e ai-global-agent.mjs (Copilot) gravam orders.json exclusivamente via mutateOrders()."
+  - "withOrdersLock(directory, fn) serializa leituras/escritas concorrentes por caminho absoluto."
+invariants:
+  - "Nenhuma rota ou engine pode chamar atomicWriteJson direto em orders.json fora de orders-store.mjs."
+verify:
+  - "node --test tests/unit/onda5-orders-global-ai.test.mjs"

@@ -114,8 +114,10 @@ export function normalizeCatalogProduct(raw, index = 0) {
     category: String(raw?.category || raw?.categoria || 'Geral').trim() || 'Geral',
     description: String(raw?.description || raw?.descricao || '').trim(),
     priceCents,
+    priceConfirmed: raw?.priceConfirmed !== false,
     variation,
     stock,
+    trackStock: Boolean(raw?.trackStock),
     lowStockThreshold,
     autoPausedOutOfStock: Boolean(raw?.autoPausedOutOfStock),
     imageFocalPoint: { x: focalX, y: focalY },
@@ -247,9 +249,9 @@ export function normalizeProfile(raw = {}) {
       campaignTheme: String(business.campaignTheme || '').trim().slice(0, 120),
       address: String(business.address || '').trim().slice(0, 240),
       mapsUrl: String(business.mapsUrl || '').trim().slice(0, 300),
-      hours: String(business.hours || 'Seg a Sáb · 09h às 19h').trim().slice(0, 140),
+      hours: String(business.hours ?? 'Seg a Sáb · 09h às 19h').trim().slice(0, 140),
       email: String(business.email || '').trim().slice(0, 140),
-      deliveryModes: deliveryModesRaw.length > 0 ? deliveryModesRaw : ['pickup', 'local'],
+      deliveryModes: deliveryModesRaw,
     },
     whatsapp: {
       connected: Boolean(whatsapp.connected),
@@ -263,7 +265,7 @@ export function normalizeProfile(raw = {}) {
     payment: {
       pixKey: String(payment.pixKey || '').trim().slice(0, 160),
       pixDiscountPercent: Math.min(90, Math.max(0, Number(payment.pixDiscountPercent) || 0)),
-      acceptedMethods: acceptedMethods.length > 0 ? acceptedMethods : ['pix', 'credit_card', 'debit_card', 'cash'],
+      acceptedMethods,
       paymentPolicy,
     },
     delivery: {
@@ -314,6 +316,7 @@ export function normalizeProfile(raw = {}) {
       publishedAt: publishedStore.publishedAt ? String(publishedStore.publishedAt) : null,
       publicSlug: String(publishedStore.publicSlug || '').trim().slice(0, 100),
       sourceRevision: Math.max(0, Math.round(Number(publishedStore.sourceRevision) || 0)),
+      snapshotRequired: publishedStore.snapshotRequired === true,
     },
     storeLayout: {
       storePrompt: String(storeLayoutRaw.storePrompt || '').trim().slice(0, 4000),
@@ -388,99 +391,8 @@ export function diffProfile(prevRaw, nextRaw) {
   return { changedPaths, targets: [...targets] };
 }
 
-export function buildWhatsappTemplateCatalog(profileRaw, sourceRevision = 0) {
-  const profile = normalizeProfile(profileRaw);
-  const storeName = profile.business.name || 'Nossa Loja';
-  const agentName = profile.agent.name || 'Sofia';
-  const hours = profile.business.hours || 'Seg a Sáb · 09h às 19h';
-  const storeAddress = profile.business.address || 'Consulte nosso endereço pelo atendimento';
-  const pickupHours = profile.delivery.pickupHours || hours;
-  const pixKey = profile.payment.pixKey || '(Chave Pix não configurada)';
-
-  const molds = [
-    {
-      id: 'WA-001',
-      category: '01. Acolhimento e triagem',
-      title: 'Saudação inicial',
-      body: `Olá! 👋 Bem-vindo(a) à ${storeName}.\n\nSou ${agentName}, consultor(a) de atendimento. Como posso ajudar?\n\n1️⃣ Ver produtos  \n2️⃣ Consultar pedido  \n3️⃣ Entrega e retirada  \n4️⃣ Falar com atendente`,
-    },
-    { id: 'WA-002', category: '01. Acolhimento e triagem', title: 'Escolher categoria', body: 'Claro! Qual categoria você procura?\n\n{LISTA_CATEGORIAS}\n\nResponda com o número ou nome da categoria.' },
-    { id: 'WA-003', category: '01. Acolhimento e triagem', title: 'Entender o que o cliente procura', body: 'Qual produto você está procurando?\n\nSe souber, informe a marca, o tamanho ou o modelo para encontrarmos a melhor opção.' },
-    { id: 'WA-004', category: '01. Acolhimento e triagem', title: 'Horário de atendimento', body: `🕒 Nosso horário de atendimento é:\n\n${hours}\n\nPrecisa falar com nossa equipe?` },
-    { id: 'WA-005', category: '01. Acolhimento e triagem', title: 'Transferir para atendente', body: '✅ Vou encaminhar sua conversa para um atendente.\n\nProtocolo: {PROTOCOLO_ATENDIMENTO}\n\nNossa equipe dará continuidade ao seu atendimento.' },
-    { id: 'WA-006', category: '02. Catálogo e vitrine', title: 'Enviar catálogo', body: '📚 Confira nosso catálogo:\n\n{LINK_CATALOGO}\n\nSe preferir, posso mostrar os produtos aqui mesmo.' },
-    { id: 'WA-007', category: '02. Catálogo e vitrine', title: 'Enviar foto de um produto', body: '📸 {NOME_PRODUTO}\n\n💰 Valor: {PRECO}\n\nGostaria de adicionar ao carrinho?' },
-    { id: 'WA-008', category: '02. Catálogo e vitrine', title: 'Enviar várias fotos do produto', body: '📷 Separei {QUANTIDADE_FOTOS} fotos de {NOME_PRODUTO} para você conferir.\n\nQuer saber mais sobre ele?' },
-    { id: 'WA-009', category: '02. Catálogo e vitrine', title: 'Mostrar produtos de uma categoria', body: '✨ Confira alguns produtos de {NOME_CATEGORIA}:\n\n{LISTA_PRODUTOS_RESUMIDA}\n\nQual deles chamou sua atenção?' },
-    {
-      id: 'WA-010',
-      category: '02. Catálogo e vitrine',
-      title: 'Enviar ficha do produto (Fluxo B)',
-      body: '📦 {NOME_PRODUTO}\n\n{DESCRICAO_CURTA}\n\n💰 Preço: {PRECO}\n📏 Tamanho/Modelo: {VARIACAO}\n✅ Disponibilidade: {ESTOQUE}\n\n📸 Confira a foto do produto!\n\nGostaria de adicionar ao carrinho ou saber mais alguma coisa?',
-    },
-    { id: 'WA-011', category: '03. Preços e disponibilidade', title: 'Informar preço', body: '💰 {NOME_PRODUTO}\n\nValor: {PRECO} por {UNIDADE_VENDA}.\n\nQuantas unidades deseja?' },
-    { id: 'WA-012', category: '03. Preços e disponibilidade', title: 'Produto disponível', body: '✅ Temos {NOME_PRODUTO} disponível!\n\nVariação: {VARIACAO}\n\nQuer adicionar ao seu carrinho?' },
-    { id: 'WA-013', category: '03. Preços e disponibilidade', title: 'Produto indisponível', body: 'No momento, {NOME_PRODUTO} está indisponível.\n\nDeseja conhecer alternativas semelhantes?' },
-    { id: 'WA-014', category: '03. Preços e disponibilidade', title: 'Sugerir alternativa', body: 'Uma opção semelhante é:\n\n📦 {PRODUTO_ALTERNATIVO}\n\n💰 {PRECO_ALTERNATIVO}\n\nPosso enviar uma foto?' },
-    { id: 'WA-015', category: '03. Preços e disponibilidade', title: 'Comparar produtos', body: '🔍 Confira as diferenças:\n\n{PRODUTO_A} — {PRECO_A}\n{DIFERENCIAL_A}\n\n{PRODUTO_B} — {PRECO_B}\n{DIFERENCIAL_B}\n\nQual você prefere?' },
-    { id: 'WA-016', category: '04. Carrinho e checkout', title: 'Item adicionado', body: '🛒 Adicionei ao carrinho:\n\n{QUANTIDADE}x {NOME_PRODUTO}\n\nSubtotal: {SUBTOTAL}\n\nQuer continuar comprando ou finalizar?' },
-    { id: 'WA-017', category: '04. Carrinho e checkout', title: 'Resumo do carrinho', body: '🛒 Seu carrinho\n\n{LISTA_ITENS}\n\n💰 Total dos produtos: {TOTAL_PRODUTOS}\n\nDeseja finalizar seu pedido?' },
-    { id: 'WA-018', category: '04. Carrinho e checkout', title: 'Conferência dos produtos', body: 'Confira seu pedido:\n\n{LISTA_ITENS}\n\n💰 Total dos produtos: {TOTAL_PRODUTOS}\n\nEstá tudo certo? Responda SIM para continuar.' },
-    {
-      id: 'WA-019',
-      category: '04. Carrinho e checkout',
-      title: 'Recebemos seu pedido — Endereço e Pagamento (Fluxo A)',
-      body: `✅ Recebemos seu pedido!\n\nOlá! Obrigado por comprar na ${storeName}! 🛍️\n\n📦 Resumo: {QUANTIDADE_ITENS} itens\n💰 Total dos produtos: {VALOR_TOTAL}\n\nPara continuarmos, precisamos de duas informações:\n\n📍 1. Endereço de entrega\n• Rua e número:\n• Bairro:\n• Cidade/UF:\n• CEP:\n• Complemento (se houver):\n\n💳 2. Forma de pagamento\nQual você prefere?\n\n1️⃣ Pix\n2️⃣ Cartão de crédito\n3️⃣ Cartão de débito\n4️⃣ Dinheiro\n\nResponda com seu endereço e a opção de pagamento desejada.\n\nAssim que recebermos essas informações, confirmaremos a disponibilidade, o frete e o valor final do pedido. ✅`,
-    },
-    { id: 'WA-020', category: '04. Carrinho e checkout', title: 'Dados recebidos', body: '✅ Recebemos suas informações!\n\nUm atendente irá conferir seu pedido e entrar em contato para confirmar o valor final.\n\nProtocolo: {PROTOCOLO_PEDIDO}' },
-    { id: 'WA-021', category: '05. Endereço, frete e retirada', title: 'Solicitar endereço', body: '📍 Informe seu endereço de entrega:\n\n• Rua e número\n• Bairro\n• Cidade/UF\n• CEP\n• Complemento (se houver)' },
-    { id: 'WA-022', category: '05. Endereço, frete e retirada', title: 'Endereço incompleto', body: 'Falta apenas uma informação do seu endereço:\n\n📍 {CAMPO_ENDERECO_FALTANTE}\n\nPode me enviar, por favor?' },
-    { id: 'WA-023', category: '05. Endereço, frete e retirada', title: 'Solicitar CEP', body: '🚚 Qual é seu CEP?\n\nVamos verificar as opções de entrega disponíveis para sua região.' },
-    { id: 'WA-024', category: '05. Endereço, frete e retirada', title: 'Frete calculado', body: '🚚 Opção de entrega\n\nFrete: {VALOR_FRETE}\nPrazo estimado: {PRAZO_ENTREGA}\n\n💰 Total previsto: {VALOR_FINAL}\n\nDeseja solicitar a confirmação?' },
-    { id: 'WA-025', category: '05. Endereço, frete e retirada', title: 'Retirada na loja', body: `🏬 Também oferecemos retirada:\n\n📍 ${storeAddress}\n🕒 ${pickupHours}\n\nPrefere retirar ou receber em casa?` },
-    { id: 'WA-026', category: '06. Pagamentos', title: 'Escolher forma de pagamento', body: '💳 Como prefere pagar?\n\n1️⃣ Pix\n2️⃣ Cartão de crédito\n3️⃣ Cartão de débito\n4️⃣ Dinheiro\n\nResponda com uma opção disponível.' },
-    { id: 'WA-027', category: '06. Pagamentos', title: 'Pagamento Pix (uso privado do bot)', body: `💠 Pagamento via Pix\n\nPedido: #{NUMERO_PEDIDO}\nValor: {VALOR_FINAL}\n\nChave Pix da loja (${storeName}):\n${pixKey}\n\nO pagamento será confirmado após a identificação pela loja.` },
-    { id: 'WA-028', category: '06. Pagamentos', title: 'Pagamento com cartão', body: '💳 Para pagar {VALOR_FINAL} com cartão, utilize o link seguro:\n\n{LINK_PAGAMENTO}\n\nNão envie os dados do seu cartão por mensagem.' },
-    { id: 'WA-029', category: '06. Pagamentos', title: 'Pagamento em dinheiro', body: '💵 Você escolheu pagar em dinheiro.\n\nVai precisar de troco?\n\nSe sim, para qual valor?' },
-    { id: 'WA-030', category: '06. Pagamentos', title: 'Pagamento em análise', body: '⏳ O pagamento do pedido #{NUMERO_PEDIDO} está aguardando confirmação.\n\nAssim que for identificado, avisaremos você por aqui.' },
-    { id: 'WA-031', category: '07. Confirmação e pós-venda', title: 'Pedido confirmado', body: `🎉 Pedido #{NUMERO_PEDIDO} confirmado na ${storeName}!\n\nJá estamos preparando tudo com carinho.` },
-    { id: 'WA-032', category: '07. Confirmação e pós-venda', title: 'Pedido em separação', body: '📦 Seu pedido #{NUMERO_PEDIDO} está sendo separado no estoque.' },
-    { id: 'WA-033', category: '07. Confirmação e pós-venda', title: 'Pedido saiu para entrega', body: '🛵 Boas notícias! Seu pedido #{NUMERO_PEDIDO} saiu para entrega.' },
-    { id: 'WA-034', category: '07. Confirmação e pós-venda', title: 'Código de rastreio', body: '🔎 Rastreio do pedido #{NUMERO_PEDIDO}:\n\n{CODIGO_RASTREIO}' },
-    { id: 'WA-035', category: '07. Confirmação e pós-venda', title: 'Pronto para retirada', body: `🏬 Seu pedido #{NUMERO_PEDIDO} já está pronto para retirada em:\n\n📍 ${storeAddress}` },
-    { id: 'WA-036', category: '07. Confirmação e pós-venda', title: 'Pedido entregue', body: `✅ Pedido #{NUMERO_PEDIDO} entregue! Muito obrigado por comprar na ${storeName}.` },
-    { id: 'WA-037', category: '07. Confirmação e pós-venda', title: 'Pesquisa de satisfação', body: `⭐ Como foi sua experiência com a ${storeName}?\n\nDe 1 a 5, qual nota você daria para nosso atendimento?` },
-    { id: 'WA-038', category: '08. Suporte e trocas', title: 'Política de troca', body: '🔄 Você pode solicitar troca ou devolução em até 7 dias corridos após o recebimento, mantendo o produto sem uso.' },
-    { id: 'WA-039', category: '08. Suporte e trocas', title: 'Abrir solicitação de troca', body: '🔄 Para agilizar sua troca, informe o número do pedido #{NUMERO_PEDIDO} e o motivo.' },
-    { id: 'WA-040', category: '08. Suporte e trocas', title: 'Problema com produto', body: '😕 Sentimos muito pelo ocorrido. Pode nos enviar uma foto do item para resolvermos rápido?' },
-    { id: 'WA-041', category: '08. Suporte e trocas', title: 'Pedido cancelado', body: '❌ O pedido #{NUMERO_PEDIDO} foi cancelado conforme solicitado.' },
-    { id: 'WA-042', category: '08. Suporte e trocas', title: 'Status de atendimento', body: '📋 Seu chamado {PROTOCOLO_ATENDIMENTO} está em andamento com nossa equipe.' },
-    { id: 'WA-043', category: '09. Follow-up e reengajamento', title: 'Carrinho aguardando resposta', body: `Oi! 👋 Notamos que você demonstrou interesse em produtos da ${storeName}. Posso ajudar a concluir seu pedido?` },
-    { id: 'WA-044', category: '09. Follow-up e reengajamento', title: 'Produto voltou ao estoque', body: `🔔 Boa notícia da ${storeName}: {NOME_PRODUTO} voltou ao estoque!` },
-    { id: 'WA-045', category: '09. Follow-up e reengajamento', title: 'Confirmação de horário', body: `🕒 Confirmando seu atendimento na ${storeName} dentro do horário: ${hours}.` },
-    { id: 'WA-046', category: '09. Follow-up e reengajamento', title: 'Oferta especial Pix', body: profile.payment.pixDiscountPercent > 0 ? `💠 Pagando via Pix você garante ${profile.payment.pixDiscountPercent}% de desconto na ${storeName}!` : `💠 Aceitamos Pix, cartão e dinheiro na ${storeName}!` },
-    { id: 'WA-047', category: '10. Mensagens institucionais e segurança', title: 'Link oficial da loja', body: `🌐 Acesse o catálogo oficial da ${storeName}:\n\n{LINK_CATALOGO}` },
-    { id: 'WA-048', category: '10. Mensagens institucionais e segurança', title: 'Redes sociais oficiais', body: profile.brand.instagram ? `📱 Siga a ${storeName} no Instagram: ${profile.brand.instagram}` : `📱 Obrigado por acompanhar a ${storeName}!` },
-    { id: 'WA-049', category: '10. Mensagens institucionais e segurança', title: 'Aviso anti-fraude', body: `🔒 Segurança ${storeName}: nunca solicitamos senha bancária ou código de verificação por WhatsApp.` },
-    { id: 'WA-050', category: '10. Mensagens institucionais e segurança', title: 'Encerramento cordial', body: `✨ Obrigado por falar com a ${storeName}! Sempre que precisar, é só chamar.` },
-    {
-      id: 'cart-checkout',
-      category: '04. Carrinho e checkout',
-      title: 'Mensagem inicial enviada pela loja (Fluxo A)',
-      body: `🛒 NOVO PEDIDO — ${storeName}\n\nOlá! Gostaria de finalizar meu pedido.\n\n📦 Itens do carrinho:\n{LISTA_DE_PRODUTOS}\n\n💰 Total: {VALOR_TOTAL}\n\nGostaria de confirmar a disponibilidade e combinar a entrega ou retirada. Obrigado!`,
-    },
-  ];
-
-  return {
-    sourceRevision,
-    businessName: storeName,
-    molds,
-  };
-}
-
 export function buildBotProjections(profileRaw, sourceRevision = 0) {
   const profile = normalizeProfile(profileRaw);
-  const templateCatalog = buildWhatsappTemplateCatalog(profile, sourceRevision);
 
   const toneInstruction = {
     proximo: 'Use tom próximo, educado, claro e acolhedor.',
@@ -568,14 +480,10 @@ export function buildBotProjections(profileRaw, sourceRevision = 0) {
 
   return {
     sourceRevision,
-    digest: computeDigest({ configLoja, configuracoesPatch, skus, templates: templateCatalog }),
+    digest: computeDigest({ configLoja, configuracoesPatch, skus }),
     configLoja,
     configuracoesPatch,
     skus,
-    templates: {
-      sourceRevision,
-      items: templateCatalog.molds,
-    },
   };
 }
 

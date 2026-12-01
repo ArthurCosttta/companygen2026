@@ -1,0 +1,19 @@
+container: src/components/views/orders
+domain: orders
+purpose: "Kanban operacional de pedidos, criacao de venda manual, detalhes/status e importacao de pedidos via planilha."
+owns_state:
+  - disk_synced:orders.json_via_api
+entrypoints:
+  OrdersKanbanView.tsx: "Quadro Kanban de pedidos com filtros, transicoes de estagio e metricas"
+  OrderDetailsModal.tsx: "Detalhes do pedido, itens, observacoes, pagamento e mudanca de etapa"
+  ManualSaleModal.tsx: "Registro de venda manual no balcao/WhatsApp com calculo em centavos"
+  ImportOrdersSpreadsheetModal.tsx: "Modal de importacao de pedidos em lote por planilha"
+  OrderSpreadsheetCatalogModal.tsx: "Preview e mapeamento de colunas XLSX/CSV de pedidos"
+  orders-spreadsheet-import.ts: "Parser client-side usando shared/xlsx/core.mjs para linhas de pedidos"
+  order-utils.ts: "Normalizacao de status, totais e badges dos pedidos"
+  index.ts: "Barrel export da view orders"
+invariants:
+  - "Valores monetarios em centavos inteiros; planilhas DEVEM usar shared/xlsx/core.mjs"
+verify:
+  - "npm run typecheck"
+  - "node --test tests/unit/onda5-orders-global-ai.test.mjs"

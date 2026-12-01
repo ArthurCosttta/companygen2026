@@ -161,3 +161,8 @@ jobs:
         run: |
           curl -fsSL -o /dev/null "$PUBLIC_APP_URL"
           curl -fsSL "$PUBLIC_APP_URL/api/desktop/release-policy" | grep -q "minSupportedVersion"
+
+      - name: Reject hosted legacy onboarding
+        env:
+          PUBLIC_APP_URL: ${{ vars.PUBLIC_APP_URL || 'https://companygen-app-468840292234.southamerica-east1.run.app' }}
+        run: node scripts/check-live-onboarding.mjs "$PUBLIC_APP_URL"

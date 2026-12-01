@@ -109,7 +109,7 @@ export function BatchImageSearchModal({
     );
     const json = await res.json().catch(() => null);
     if (!res.ok) {
-      throw new Error(json?.error || `Erro HTTP ${res.status} ao buscar imagens.`);
+      throw new Error(json?.error || 'Não foi possível buscar imagens agora.');
     }
     return Array.isArray(json?.items) ? json.items : [];
   };
@@ -291,7 +291,7 @@ export function BatchImageSearchModal({
       );
       showToast({
         type: 'success',
-        message: 'Imagem selecionada como foto oficial deste SKU!',
+        message: 'Foto aplicada ao produto!',
         durationMs: 2500,
       });
     }
@@ -413,7 +413,7 @@ export function BatchImageSearchModal({
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-[#0F172A]">{item.product.name}</p>
                         <p className="text-xs text-slate-500">
-                          {item.product.category || 'Sem categoria'} · SKU: {item.product.sku || 'N/A'}
+                          {item.product.category || 'Sem categoria'} · Código: {item.product.sku || '—'}
                         </p>
                         <div className="mt-1 flex items-center gap-2">
                           <span

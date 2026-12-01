@@ -86,6 +86,7 @@ export async function playSharedToneSequence(steps: ToneStep[]): Promise<boolean
 
 export function triggerMobileVibrate(urgent = true): boolean {
   if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return false;
+  if ('userActivation' in navigator && !navigator.userActivation?.hasBeenActive) return false;
   try {
     return navigator.vibrate(urgent ? [280, 90, 280, 90, 420] : [180, 70, 220]);
   } catch {

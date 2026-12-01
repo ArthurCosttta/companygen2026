@@ -21,12 +21,13 @@ import {
 import { handleSpreadsheetRoutes } from './ai-spreadsheet-engine.mjs';
 import {
   handleWhatsappAiRoutes,
-  computeD1FunnelMetrics,
-  notifyOrderStageToWhatsapp,
-  pushStoreNotificationEvent,
-} from './ai-sofia-local.mjs';
+} from './whatsapp/core/index.mjs';
+import { computeD1FunnelMetrics } from './whatsapp/compute-d1-funnel.mjs';
+import { notifyOrderStageToWhatsapp } from './whatsapp/notify-order-stage.mjs';
+import { pushStoreNotificationEvent } from './whatsapp/push-notification.mjs';
 import { handleGlobalAiRoutes } from './ai-global-agent.mjs';
-import { handleAccessAndCheckoutRoutes, verifyLocalShowcaseToken } from './access-and-checkout.mjs';
+import { mutateOrders, readOrders } from './stores/orders-store.mjs';
+import { handleAccessAndCheckoutRoutes, resolveSupabaseAdminConfig, verifyLocalShowcaseToken } from './access-and-checkout.mjs';
 import {
   handleAdminRoutes,
   handlePublicOrUserFleetRoutes,
@@ -36,14 +37,24 @@ import {
 import { checkUserAiTierLimit } from './middleware/ai-budget.mjs';
 import { BoundedTtlMap } from './middleware/bounded-map.mjs';
 import { resolveClientIp } from './middleware/client-ip.mjs';
-import { recordCrashTelemetry } from './crash-telemetry.mjs';
+import {
+  appendSessionTimelineEvent,
+  recordCrashTelemetry,
+} from './crash-telemetry.mjs';
+import { handleCatalogWorkspaceRoutes } from './catalog-batch-enricher.mjs';
+import { handlePromptStudioRoutes, handleStorePipelineRoutes } from './lib/store-pipeline-routes.mjs';
+import { handleCg1IntentRoutes } from './cg1-intent-pipeline.mjs';
+import { patchEditorialCatalogData } from './lib/editorial-catalog-data.mjs';
+import { createPublishedStorefrontSnapshot, isPublishableEditorialState } from './lib/storefront-publication.mjs';
 import {
   downloadStorefrontFileFromStorage,
   fetchCloudPublishedFlag,
   isCloudStorageEnabled,
 } from './supabase-storage-sync.mjs';
-import { loadStorefrontSnapshot } from './public-storefront-loader.mjs';
-import { getWebviewScriptsBundle } from '../shared/whatsapp-webview-script.mjs';
+import { loadStorefrontSnapshot, resolveStoreOwnerId } from './public-storefront-loader.mjs';
+import { subscribePublishedStorefront } from './lib/storefront-publication-events.mjs';
+import { sanitizePublicStorefrontHtml } from '../shared/storefront-public-export.mjs';
+import { getWebviewScriptsBundle } from '../shared/whatsapp-webview/index.mjs';
 import { signWebviewScriptsPayload } from '../shared/webview-scripts-signer.mjs';
 import {
   handlePublicQrRedirect,
@@ -452,7 +463,6 @@ export function createWorkspaceApi(options = {}) {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     await atomicWriteJson(path.join(directory, 'config_loja.json'), projections.configLoja);
     await atomicWriteJson(path.join(directory, 'skus.json'), projections.skus);
-    await atomicWriteJson(path.join(directory, 'templates.json'), projections.templates);
     const currentConfig = await readJsonFile(path.join(directory, 'configuracoes.json'), {});
     const mergedConfig = {
       ...currentConfig,
@@ -861,7 +871,7 @@ export function createWorkspaceApi(options = {}) {
       const relPath = `assets/generated/${safeSlot}_${hash}.${ext}`;
       await writeFile(path.join(moldeDir, relPath), buf);
       if (isCloudStorageEnabled()) {
-        void uploadStorefrontFileToStorage({ userId, relativePath: relPath, bytes: buf });
+        await uploadStorefrontFileToStorage({ userId, relativePath: relPath, bytes: buf }).catch(() => false);
       }
       return `/api/store-molde/${encodeURIComponent(userId)}/${relPath}`;
     };
@@ -889,7 +899,25 @@ export function createWorkspaceApi(options = {}) {
       const { current, remote } = await loadProfileState(user, directory);
       const cleanedMedia = await extractInlineMediaAssets(user.id, directory, rawProfile);
       const nextProfile = normalizeProfile(cleanedMedia);
+      if (!nextProfile.publishedStore?.publicSlug && nextProfile.business?.name) {
+        const autoSlug = String(nextProfile.business.name)
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 64);
+        if (autoSlug) {
+          nextProfile.publishedStore = {
+            ...(nextProfile.publishedStore || {}),
+            publicSlug: autoSlug,
+          };
+        }
+      }
       const baseRevision = Number.isSafeInteger(expectedRevision) ? expectedRevision : Number(current?.revision || 0);
+      if (!preserveRevision && baseRevision !== current.revision) {
+        throw new ApiError(409, 'A ficha foi atualizada em outra aba.');
+      }
       let nextRevision = current.revision;
       if (remote && !user?.isLocalShowcase) {
         nextRevision = await cloudSaveProfile(user.bearer, baseRevision, nextProfile);
@@ -906,7 +934,7 @@ export function createWorkspaceApi(options = {}) {
   }
 
   async function syncLocalOrders(user, directory) {
-    const localOrders = await readJsonFile(path.join(directory, 'orders.json'), []);
+    const localOrders = await readOrders(directory, readJsonFile);
     const remoteOrders = user?.isLocalShowcase ? null : await cloudOrders(user.id, user.bearer);
     const byRef = new Map();
     if (Array.isArray(remoteOrders)) {
@@ -1011,6 +1039,66 @@ export function createWorkspaceApi(options = {}) {
           nextRevision = current.revision + 1;
         }
         await atomicWriteJson(path.join(directory, 'profile.json'), { revision: nextRevision, data: nextProfile });
+      }
+
+      const cg1Path = path.join(directory, 'storefront-cg1.json');
+      const prevCg1 = await readJsonFile(cg1Path, null);
+      const shouldRefreshCg1 =
+        (Boolean(nextProfile.onboarding?.storeGenerated || nextProfile.publishedStore?.published || prevCg1?.htmlPublic) &&
+          (diff.targets.includes('store') ||
+            diff.targets.includes('brand') ||
+            diff.targets.includes('catalog') ||
+            !prevCg1?.htmlPublic));
+      if (shouldRefreshCg1 && prevCg1?.rendererMode === 'editorial_html_v18' && prevCg1?.promptId === 'estacao2_editorial_html_v18' && prevCg1?.promptHashes?.storefront && ['catalog', 'brand', 'store'].some((target) => diff.targets.includes(target))) {
+        const publishedPath = path.join(directory, 'storefront-cg1-published.json');
+        if (currentProfile.publishedStore?.published && isPublishableEditorialState(prevCg1) && !(await readJsonFile(publishedPath, null))) {
+          await atomicWriteJson(publishedPath, createPublishedStorefrontSnapshot({
+            state: prevCg1,
+            profile: currentProfile,
+            profileRevision: current.revision,
+          }));
+        }
+        const catalogOnly = diff.changedPaths.length > 0 && diff.changedPaths.every((changed) => changed.startsWith('catalog.'));
+        const oldBySku = new Map((prevCg1.storeBrief?.catalogo || []).map((item) => [item.sku, item]));
+        const catalogo = nextProfile.catalog.products.filter((item) => item.active !== false).map((item) => ({
+          ...(oldBySku.get(item.sku) || {}),
+          sku: String(item.sku || item.id),
+          nome: String(item.name || ''),
+          categoria: String(item.category || 'Geral'),
+          descricao: String(item.description || ''),
+          precoCentavos: Number.isSafeInteger(item.priceCents) && item.priceCents > 0 ? item.priceCents : null,
+          fotoRealUrl: item.imageUrl ? String(item.imageUrl) : null,
+          variacoes: item.variation ? [String(item.variation)] : ['Padrão'],
+          estoque: item.trackStock ? Math.max(0, Number(item.stock) || 0) : null,
+        }));
+        let patched = null;
+        if (catalogOnly) {
+          try {
+            patched = patchEditorialCatalogData({ html: prevCg1.htmlPublic, storeBrief: prevCg1.storeBrief, catalogo });
+          } catch {
+            patched = null;
+          }
+        }
+        const extraPages = prevCg1.extraPages || {};
+        const allExtraPagesUpdated = Object.keys(extraPages).length === 0;
+        await atomicWriteJson(cg1Path, {
+          ...prevCg1,
+          ...(patched?.patched ? { htmlPublic: patched.html, htmlEditor: patched.html, storeBrief: patched.storeBrief, extraPages } : {}),
+          baseRevision: String(nextRevision),
+          staleCatalog: !patched?.patched || !allExtraPagesUpdated,
+          staleWhatsapp: true,
+          updatedAt: new Date().toISOString(),
+        });
+        if (!(await readJsonFile(publishedPath, null))) {
+          const flowsPath = path.join(directory, 'whatsapp_flows.json');
+          const flowDoc = await readJsonFile(flowsPath, { flows: [] });
+          if (Array.isArray(flowDoc?.flows)) {
+            const flows = flowDoc.flows.map((flow) => String(flow?.id || '').startsWith('cg1_')
+              ? { ...flow, status: 'draft', enabledInBot: false }
+              : flow);
+            await atomicWriteJson(flowsPath, { ...flowDoc, flows });
+          }
+        }
       }
 
       const bot = buildBotProjections(nextProfile, nextRevision);
@@ -1342,9 +1430,10 @@ export function createWorkspaceApi(options = {}) {
           created_at: now,
           updated_at: now,
         };
-        const localOrders = await readJsonFile(path.join(directory, 'orders.json'), []);
-        const filtered = localOrders.filter(o => o.order_ref !== order.order_ref);
-        await atomicWriteJson(path.join(directory, 'orders.json'), [order, ...filtered]);
+        await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (localOrders) => {
+          const filtered = localOrders.filter((o) => o?.order_ref !== order.order_ref);
+          return { orders: [order, ...filtered] };
+        });
         await cloudUpsertOrder(user.bearer, order);
         if (!isManual && !isSimulationOrder) {
           const itemsLabel = (Array.isArray(verifiedItems) ? verifiedItems : [])
@@ -1352,21 +1441,23 @@ export function createWorkspaceApi(options = {}) {
             .map((it) => `${it.quantity || 1}x ${it.name}`)
             .join(', ');
           const brlTotal = `R$ ${(Number(totalCents || 0) / 100).toFixed(2).replace('.', ',')}`;
-          void pushStoreNotificationEvent({
-            directory,
-            readJsonFile,
-            atomicWriteJson,
-            level: 'PURCHASE_MESSAGE_ARRIVED',
-            intent: 'PURCHASE_ORDER',
-            title: 'NOVO PEDIDO NA VITRINE!',
-            message: `${order.customer_name} enviou pedido #${order.order_ref} (${itemsLabel || 'itens'}) — ${brlTotal}`,
-            customerName: order.customer_name,
-            customerPhone: order.customer_jid || '',
-            customerJid: order.customer_jid || '',
-            orderRef: order.order_ref,
-            totalCents,
-            sourceComponent: 'Vitrine Online (Sem depender do WPP)',
-          }).catch(() => {});
+          try {
+            await pushStoreNotificationEvent({
+              directory,
+              readJsonFile,
+              atomicWriteJson,
+              level: 'PURCHASE_MESSAGE_ARRIVED',
+              intent: 'PURCHASE_ORDER',
+              title: 'NOVO PEDIDO NA VITRINE!',
+              message: `${order.customer_name} enviou pedido #${order.order_ref} (${itemsLabel || 'itens'}) — ${brlTotal}`,
+              customerName: order.customer_name,
+              customerPhone: order.customer_jid || '',
+              customerJid: order.customer_jid || '',
+              orderRef: order.order_ref,
+              totalCents,
+              sourceComponent: 'Vitrine Online (Sem depender do WPP)',
+            });
+          } catch {}
         }
         recentOrderDedupe.set(dedupeSignature, { expiresAt: nowMs + 10000, order });
         return send(res, 201, { order, unmatchedItems });
@@ -1380,15 +1471,19 @@ export function createWorkspaceApi(options = {}) {
         throw new ApiError(400, 'Status de pedido inválido.');
       }
       return await queue(user.id + ':orders', async () => {
-        const localOrders = await readJsonFile(path.join(directory, 'orders.json'), []);
-        const target = localOrders.find(o => o.order_ref === orderRef || o.id === orderRef);
+        let target = null;
+        let prevStatus = null;
+        await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (localOrders) => {
+          target = localOrders.find((o) => o?.order_ref === orderRef || o?.id === orderRef) || null;
+          if (!target) return { orders: localOrders, dirty: false };
+          prevStatus = target.status;
+          if (body.status && allowedStatuses.has(body.status)) target.status = body.status;
+          if (typeof body.paymentMethod === 'string' && body.paymentMethod.trim()) target.payment_method = body.paymentMethod.trim();
+          if (body.deliveryAddress && typeof body.deliveryAddress === 'object') target.delivery_address = body.deliveryAddress;
+          target.updated_at = new Date().toISOString();
+          return { orders: localOrders, dirty: true };
+        });
         if (!target) throw new ApiError(404, 'Pedido não encontrado.');
-        const prevStatus = target.status;
-        if (body.status && allowedStatuses.has(body.status)) target.status = body.status;
-        if (typeof body.paymentMethod === 'string' && body.paymentMethod.trim()) target.payment_method = body.paymentMethod.trim();
-        if (body.deliveryAddress && typeof body.deliveryAddress === 'object') target.delivery_address = body.deliveryAddress;
-        target.updated_at = new Date().toISOString();
-        await atomicWriteJson(path.join(directory, 'orders.json'), localOrders);
         await cloudUpsertOrder(user.bearer, target);
         if (body.status && body.status !== prevStatus && target.customer_jid) {
           await notifyOrderStageToWhatsapp(
@@ -1408,15 +1503,19 @@ export function createWorkspaceApi(options = {}) {
       );
       if (refsToRemove.size === 0) throw new ApiError(400, 'orderRefs obrigatório.');
       return await queue(user.id + ':orders', async () => {
-        const localOrders = await readJsonFile(path.join(directory, 'orders.json'), []);
-        const remaining = localOrders.filter(
-          o => !refsToRemove.has(String(o?.order_ref || '')) && !refsToRemove.has(String(o?.id || '')),
-        );
-        await atomicWriteJson(path.join(directory, 'orders.json'), remaining);
+        const result = await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (localOrders) => {
+          const remaining = localOrders.filter(
+            (o) => !refsToRemove.has(String(o?.order_ref || '')) && !refsToRemove.has(String(o?.id || '')),
+          );
+          return {
+            orders: remaining,
+            removedCount: Math.max(0, localOrders.length - remaining.length),
+          };
+        });
         return send(res, 200, {
           ok: true,
-          removedCount: Math.max(0, localOrders.length - remaining.length),
-          orders: remaining,
+          removedCount: result.removedCount,
+          orders: result.orders,
         });
       });
     }
@@ -1432,8 +1531,6 @@ export function createWorkspaceApi(options = {}) {
     }
     const allowedStatuses = new Set(['aguardando_dados', 'aguardando_pagamento', 'confirmado', 'em_preparo', 'enviado', 'entregue', 'cancelado', 'concluido']);
     return await queue(user.id + ':orders', async () => {
-      const ordersPath = path.join(directory, 'orders.json');
-      const existing = await readJsonFile(ordersPath, []);
       const { current } = await loadProfileState(user, directory);
       const profile = normalizeProfile(current?.data || {});
       const nowIso = new Date().toISOString();
@@ -1473,8 +1570,9 @@ export function createWorkspaceApi(options = {}) {
         throw new ApiError(400, 'Nenhum pedido com cliente e valor maior que zero foi encontrado.');
       }
 
-      const merged = [...createdOrders, ...(Array.isArray(existing) ? existing : [])];
-      await atomicWriteJson(ordersPath, merged);
+      await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (existing) => ({
+        orders: [...createdOrders, ...existing],
+      }));
       if (!user?.isLocalShowcase && profile) {
         // Sync asynchronously in background without blocking batch response (>300 orders < 500ms)
         void Promise.allSettled(createdOrders.slice(0, 50).map((ord) => cloudUpsertOrder(user.bearer, ord)));
@@ -1494,30 +1592,30 @@ export function createWorkspaceApi(options = {}) {
     if (!instruction) throw new ApiError(400, 'Descreva a alteração desejada nos pedidos.');
 
     return await queue(user.id + ':orders', async () => {
-      const ordersPath = path.join(directory, 'orders.json');
-      const existing = await readJsonFile(ordersPath, []);
-      const ordersList = Array.isArray(existing) ? [...existing] : [];
       const lower = instruction.toLowerCase();
 
       if (/(excluir|apagar|remover|limpar).*(todos|tudo|geral)/.test(lower)) {
-        const removed = ordersList.length;
-        await atomicWriteJson(ordersPath, []);
+        const resMut = await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (list) => ({
+          orders: [],
+          affectedCount: list.length,
+        }));
         return send(res, 200, {
           ok: true,
-          summary: `${removed} pedido(s) removidos do painel.`,
+          summary: `${resMut.affectedCount} pedido(s) removidos do painel.`,
           orders: [],
-          affectedCount: removed,
+          affectedCount: resMut.affectedCount,
         });
       }
       if (/(excluir|apagar|remover|limpar).*(simula|teste)/.test(lower)) {
-        const kept = ordersList.filter((o) => !o?.isSimulation && !String(o?.order_ref || '').startsWith('SIM-'));
-        const removed = ordersList.length - kept.length;
-        await atomicWriteJson(ordersPath, kept);
+        const resMut = await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (list) => {
+          const kept = list.filter((o) => !o?.isSimulation && !String(o?.order_ref || '').startsWith('SIM-'));
+          return { orders: kept, affectedCount: list.length - kept.length };
+        });
         return send(res, 200, {
           ok: true,
-          summary: `${removed} pedido(s) de simulação removidos.`,
-          orders: kept,
-          affectedCount: removed,
+          summary: `${resMut.affectedCount} pedido(s) de simulação removidos.`,
+          orders: resMut.orders,
+          affectedCount: resMut.affectedCount,
         });
       }
 
@@ -1529,7 +1627,10 @@ export function createWorkspaceApi(options = {}) {
           : /(aguardando pag|pix)/.test(lower)
             ? 'aguardando_pagamento'
             : null;
-      if (targetMatch && ordersList.length > 0) {
+      const resMut = await mutateOrders(directory, { readJsonFile, atomicWriteJson }, (ordersList) => {
+        if (!targetMatch || ordersList.length === 0) {
+          return { orders: ordersList, dirty: false, updated: 0 };
+        }
         let updated = 0;
         const nowIso = new Date().toISOString();
         const nextList = ordersList.map((o) => {
@@ -1543,21 +1644,21 @@ export function createWorkspaceApi(options = {}) {
           }
           return o;
         });
-        if (updated > 0) {
-          await atomicWriteJson(ordersPath, nextList);
-          return send(res, 200, {
-            ok: true,
-            summary: `${updated} pedido(s) movido(s) para ${targetMatch}.`,
-            orders: nextList,
-            affectedCount: updated,
-          });
-        }
+        return { orders: nextList, dirty: updated > 0, updated };
+      });
+      if (resMut.updated > 0) {
+        return send(res, 200, {
+          ok: true,
+          summary: `${resMut.updated} pedido(s) movido(s) para ${targetMatch}.`,
+          orders: resMut.orders,
+          affectedCount: resMut.updated,
+        });
       }
 
-      const sampleNames = ordersList.slice(0, 6).map((o) => `${o.order_ref}:${o.customer_name}:${o.status}`).join(', ');
+      const sampleNames = resMut.orders.slice(0, 6).map((o) => `${o.order_ref}:${o.customer_name}:${o.status}`).join(', ');
       throw new ApiError(
         422,
-        `Comando não aplicado automaticamente. Exemplos válidos: "limpar simulações", "excluir todos os pedidos" ou "marcar aguardando pagamento como confirmados". (Atuais: ${ordersList.length} · ${sampleNames || 'nenhum'})`,
+        `Comando não aplicado automaticamente. Exemplos válidos: "limpar simulações", "excluir todos os pedidos" ou "marcar aguardando pagamento como confirmados". (Atuais: ${resMut.orders.length} · ${sampleNames || 'nenhum'})`,
       );
       void current;
     });
@@ -1765,7 +1866,15 @@ export function createWorkspaceApi(options = {}) {
     ) {
       throw new ApiError(400, 'Anexe a imagem antes de enviar.');
     }
-    const worker = await startWorker(user, directory);
+    let worker;
+    try {
+      worker = await startWorker(user, directory);
+    } catch (err) {
+      if (req.method === 'GET' && target === '/api/dados') {
+        return send(res, 200, { ok: true, connected: false, status: 'disconnected', pedidos: [], clientes: [], mensagens: [] });
+      }
+      throw err;
+    }
     const { port, secret } = worker;
     const upstream = await request('http://127.0.0.1:' + port + target, {
       method: req.method, redirect: 'error', signal: AbortSignal.timeout(45000),
@@ -1919,7 +2028,7 @@ export function createWorkspaceApi(options = {}) {
     const match = /^\/api\/store-molde\/([A-Za-z0-9_-]{4,80})(?:\/(.*))?$/i.exec(pathname);
     if (!match) throw new ApiError(404, 'Arquivo da Pasta Molde não encontrado.');
     const [, uid, rawRel = 'index.html'] = match;
-    if (['state', 'generate-full', 'create-page', 'edit-block', 'generate-image', 'upload-asset', 'save-ir'].includes(uid.toLowerCase())) {
+    if (['state', 'generate-full', 'create-page', 'edit-block', 'generate-image', 'upload-asset', 'media', 'save-ir'].includes(uid.toLowerCase())) {
       return false;
     }
     let decodedRel;
@@ -1934,6 +2043,11 @@ export function createWorkspaceApi(options = {}) {
       throw new ApiError(403, 'Acesso negado.');
     }
 
+    const normalizedRel = path.relative(baseDir, filePath).replace(/\\/g, '/').toLowerCase();
+    const isRasterProductAsset =
+      normalizedRel.startsWith('assets/generated/') &&
+      /\.(png|jpe?g|webp|gif)$/i.test(normalizedRel);
+
     let authorizedOwner = false;
     if (req.headers.authorization) {
       try {
@@ -1942,18 +2056,17 @@ export function createWorkspaceApi(options = {}) {
       } catch {}
     }
     let isPublished = false;
-    if (!authorizedOwner) {
+    if (!authorizedOwner && !isRasterProductAsset) {
       const profSnap = await readJsonFile(path.join(root, uid, 'profile.json'), null);
       isPublished = profSnap?.data?.publishedStore?.published === true;
       if (!isPublished && isCloudStorageEnabled()) {
         isPublished = await fetchCloudPublishedFlag({ userId: uid, fetchImpl: request });
       }
     }
-    if (!authorizedOwner && !isPublished) {
+    if (!authorizedOwner && !isPublished && !isRasterProductAsset) {
       throw new ApiError(403, 'Acesso negado.');
     }
 
-    const normalizedRel = path.relative(baseDir, filePath).replace(/\\/g, '/').toLowerCase();
     if (normalizedRel === 'data/image-jobs.json' || normalizedRel.endsWith('/image-jobs.json')) {
       if (!authorizedOwner) {
         throw new ApiError(403, 'Acesso negado.');
@@ -2059,6 +2172,7 @@ export function createWorkspaceApi(options = {}) {
         '/api/store-molde/generate-image',
         '/api/store-molde/generate-product-images',
         '/api/store-molde/upload-asset',
+        '/api/store-molde/media/upload',
         '/api/store-molde/save-ir',
       ].includes(pathname)
     ) {
@@ -2069,6 +2183,47 @@ export function createWorkspaceApi(options = {}) {
         if (!res.headersSent) send(res, error.status || 404, { ok: false, error: error.message || 'Arquivo não encontrado.' });
         return;
       }
+    }
+
+    if (pathname.startsWith('/api/public/store/') && pathname.endsWith('/events')) {
+      if (req.method !== 'GET') return send(res, 405, { ok: false, error: 'Método indisponível.' });
+      const lookupKey = decodeURIComponent(pathname.slice('/api/public/store/'.length, -'/events'.length)).trim();
+      const ownerId = await resolveStoreOwnerId({ lookupKey, root, readJsonFile, fetchImpl: request });
+      const published = ownerId ? await readJsonFile(path.join(root, ownerId, 'storefront-cg1-published.json'), null) : null;
+      if (!ownerId || !published?.htmlPublic) return send(res, 404, { ok: false, error: 'Vitrine ainda não publicada.' });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-store',
+        Connection: 'keep-alive',
+      });
+      res.write(`data: ${JSON.stringify({ revision: Number(published.publicationRevision) || 0 })}\n\n`);
+      const unsubscribe = subscribePublishedStorefront(ownerId, (revision) => {
+        if (!res.destroyed) res.write(`data: ${JSON.stringify({ revision })}\n\n`);
+      });
+      const heartbeat = setInterval(() => {
+        if (!res.destroyed) res.write(': ping\n\n');
+      }, 25000);
+      heartbeat.unref?.();
+      req.on('close', () => { clearInterval(heartbeat); unsubscribe(); });
+      return;
+    }
+
+    const publicPageMatch = pathname.match(/^\/api\/public\/store\/([^/]+)\/page\/([a-z0-9_-]+\.html)$/i);
+    if (publicPageMatch) {
+      if (req.method !== 'GET') return send(res, 405, { ok: false, error: 'Método indisponível.' });
+      const lookupKey = decodeURIComponent(publicPageMatch[1]);
+      const filename = publicPageMatch[2].toLowerCase();
+      const snap = await loadStorefrontSnapshot({ lookupKey, allowDraft: false, root, readJsonFile, fetchImpl: request });
+      if (!snap.ok) return send(res, snap.status || 404, { ok: false, error: snap.error });
+      const html = filename === 'vitrine.html' ? snap.cg1PublicHtml : snap.extraPages?.[filename];
+      if (!html) return send(res, 404, { ok: false, error: 'Tela não encontrada.' });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(sanitizePublicStorefrontHtml(html));
+      return;
     }
 
     if (pathname.startsWith('/api/public/store/')) {
@@ -2089,7 +2244,7 @@ export function createWorkspaceApi(options = {}) {
           send(res, snap.status || 404, { ok: false, error: snap.error });
           return;
         }
-        res.setHeader('Cache-Control', 'public, max-age=30');
+        res.setHeader('Cache-Control', 'no-store');
         send(res, 200, snap);
       } catch (error) {
         send(res, error.status || 500, { ok: false, error: error.message || 'Erro ao carregar vitrine pública.' });
@@ -2138,7 +2293,12 @@ export function createWorkspaceApi(options = {}) {
       return;
     }
 
-    if (pathname === '/api/desktop/release-policy' || pathname === '/api/desktop/download') {
+    if (
+      pathname === '/api/desktop/release-policy' ||
+      pathname === '/api/desktop/download' ||
+      pathname === '/api/desktop/install.cmd' ||
+      pathname === '/api/desktop/install.ps1'
+    ) {
       try {
         const publicFleetCtx = {
           user: { id: 'public-visitor' },
@@ -2179,6 +2339,8 @@ export function createWorkspaceApi(options = {}) {
           const prof = await readJsonFile(path.join(root, uid, 'profile.json'), null);
           inferredStore = String(prof?.data?.business?.name || '').trim();
         }
+        const sessionId = String(req.headers['x-cg-session-id'] || body?.sessionId || body?.appContext?.sessionId || '').trim();
+        const correlationId = String(req.headers['x-cg-correlation-id'] || body?.correlationId || '').trim();
         const saved = await recordCrashTelemetry({
           root,
           source: body?.source || 'client_react',
@@ -2196,18 +2358,69 @@ export function createWorkspaceApi(options = {}) {
           storeName: inferredStore,
           appContext: body?.appContext || {},
           breadcrumbs: body?.breadcrumbs || [],
-          extra: body?.extra || {},
+          extra: {
+            ...(body?.extra && typeof body.extra === 'object' ? body.extra : {}),
+            ...(sessionId ? { sessionId } : {}),
+            ...(correlationId ? { correlationId } : {}),
+          },
           readJsonFile,
           atomicWriteJson,
         });
+        if (sessionId) {
+          await appendSessionTimelineEvent({
+            root,
+            userId: uid,
+            sessionId,
+            correlationId,
+            actor: isAdm ? 'admin' : 'merchant',
+            phase: String(body?.appContext?.activeTab || 'RUNTIME').toUpperCase(),
+            event: `crash:${String(body?.category || 'CLIENT_CRASH')}`,
+            status: Number(body?.statusCode || 500) || 500,
+            details: {
+              endpoint: body?.endpoint || '',
+              message: body?.message || body?.title || '',
+              crashFingerprint: saved?.fingerprint || null,
+            },
+          });
+        }
         return send(res, 201, {
           ok: true,
           id: saved?.id || null,
           fingerprint: saved?.fingerprint || null,
+          sessionId: sessionId || null,
           suspectedFiles: saved?.suspectedFiles || [],
         });
       } catch (error) {
         return send(res, error?.status || 400, { ok: false, error: error?.message || 'Payload de telemetria inválido.' });
+      }
+    }
+
+    if (pathname === '/api/telemetry/session-event') {
+      if (req.method !== 'POST') {
+        send(res, 405, { ok: false, error: 'Método indisponível.' });
+        return;
+      }
+      try {
+        const authedUser = await identify(req);
+        const body = await readJson(req, 16 * 1024);
+        const sessionId = String(req.headers['x-cg-session-id'] || body?.sessionId || '').trim();
+        const correlationId = String(req.headers['x-cg-correlation-id'] || body?.correlationId || '').trim();
+        if (!sessionId) return send(res, 400, { ok: false, error: 'sessionId obrigatório.' });
+        const recorded = await appendSessionTimelineEvent({
+          root,
+          userId: authedUser?.id || 'public-visitor',
+          sessionId,
+          correlationId,
+          actor: 'merchant',
+          phase: String(body?.phase || 'RUNTIME'),
+          event: String(body?.event || 'user_action'),
+          status: Number(body?.status || 200),
+          revisions: body?.revisions || {},
+          details: body?.details || {},
+        });
+        return send(res, 201, { ok: true, entry: recorded });
+      } catch (error) {
+        return send(res, error?.status || 400, { ok: false, error: error?.message || 'Evento de sessão inválido.' });
       }
     }
 
@@ -2220,10 +2433,27 @@ export function createWorkspaceApi(options = {}) {
       });
     }
 
+    if (
+      pathname === '/prompt-studio' ||
+      pathname === '/prompt-studio/' ||
+      pathname === '/acompanhamento' ||
+      pathname === '/acompanhamento/' ||
+      pathname.startsWith('/acompanhamento/') ||
+      pathname.startsWith('/api/acompanhamento/') ||
+      pathname === '/api/pipeline/studio' ||
+      pathname === '/api/pipeline/test-glm' ||
+      pathname.startsWith('/api/pipeline/prompts/')
+    ) {
+      const host = String(req.headers?.host || '');
+      if (host.startsWith('127.0.0.1') || host.startsWith('localhost')) {
+        if (await handlePromptStudioRoutes(req, res, { pathname, readJson, send })) return;
+      }
+    }
+
     if (pathname === '/api/ready' || pathname === '/ready') {
       const checks = {
         storageDir: false,
-        glmConfigured: Boolean(String(process.env.GLM_API_KEY || '').trim()),
+        glmConfigured: Boolean(String(process.env.DEEPSEEK_API_KEY || '').trim()),
         supabaseConfigured: Boolean(String(process.env.SUPABASE_URL || '').trim()),
       };
       try {
@@ -2267,7 +2497,12 @@ export function createWorkspaceApi(options = {}) {
       '/api/desktop/release-policy',
       '/api/desktop/heartbeat',
       '/api/features',
+      '/api/account/delete',
+      '/api/account/reset',
     ].includes(pathname) ||
+      pathname.startsWith('/api/workspace/catalog/') ||
+      pathname.startsWith('/api/workspace/cg1/') ||
+      pathname.startsWith('/api/pipeline/') ||
       pathname.startsWith('/api/whatsapp/') ||
       pathname.startsWith('/api/ai/') ||
       pathname.startsWith('/api/store-molde/') ||
@@ -2344,6 +2579,51 @@ export function createWorkspaceApi(options = {}) {
       if (await handlePublicOrUserFleetRoutes(req, res, aiCtx)) return;
       if (await handleAdminRoutes(req, res, aiCtx)) return;
       if (await handleSupportAndQrClientRoutes(req, res, aiCtx)) return;
+      if (await handleCatalogWorkspaceRoutes(req, res, aiCtx)) return;
+      if (await handleCg1IntentRoutes(req, res, aiCtx)) return;
+      if (await handleStorePipelineRoutes(req, res, aiCtx)) return;
+      if (pathname === '/api/account/delete') {
+        if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
+        const body = await readJson(req, 4096).catch(() => ({}));
+        if (String(body?.confirm || '').trim().toUpperCase() !== 'EXCLUIR') {
+          throw new ApiError(400, 'Confirme a exclusão enviando confirm="EXCLUIR".');
+        }
+        const worker = workers.get(user.id);
+        if (worker) {
+          workers.delete(user.id);
+          await worker.then(({ child }) => child.kill()).catch(() => {});
+        }
+        const adminCfg = resolveSupabaseAdminConfig();
+        if (adminCfg.url && adminCfg.serviceRoleKey && user?.id && !user.isLocalShowcase) {
+          await request(`${adminCfg.url}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+            method: 'DELETE',
+            headers: { apikey: adminCfg.serviceRoleKey, Authorization: `Bearer ${adminCfg.serviceRoleKey}` },
+            signal: AbortSignal.timeout(8000),
+          }).catch(() => null);
+        }
+        await rm(directory, { recursive: true, force: true }).catch(() => {});
+        return send(res, 200, { ok: true, deletedAt: new Date().toISOString() });
+      }
+      if (pathname === '/api/account/reset') {
+        if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
+        const worker = workers.get(user.id);
+        if (worker) {
+          workers.delete(user.id);
+          await worker.then(({ child }) => child.kill()).catch(() => {});
+        }
+        const ledgerPath = path.join(directory, 'credits_ledger.json');
+        const savedLedger = await readFile(ledgerPath, 'utf8').catch(() => null);
+        const remote = await cloudState(user.id, user.bearer).catch(() => null);
+        if (remote && Number.isSafeInteger(remote.revision)) {
+          await cloudSave(user.bearer, remote.revision, {}).catch(() => null);
+        }
+        await rm(directory, { recursive: true, force: true }).catch(() => {});
+        if (savedLedger) {
+          await mkdir(directory, { recursive: true }).catch(() => {});
+          await writeFile(ledgerPath, savedLedger, 'utf8').catch(() => {});
+        }
+        return send(res, 200, { ok: true, resetAt: new Date().toISOString(), creditsPreserved: Boolean(savedLedger) });
+      }
       if (pathname === '/api/workspace') return await storage(req, res, user, directory);
       if (pathname === '/api/workspace/backup-export') return await backupExportHandler(req, res, user, directory);
       if (pathname === '/api/workspace/backup-restore') return await backupRestoreHandler(req, res, user, directory);
@@ -2406,7 +2686,10 @@ export function createWorkspaceApi(options = {}) {
           atomicWriteJson,
         }).catch(() => {});
       }
-      if (!res.headersSent) send(res, error.status || 503, { ok: false, error: error.status ? error.message : 'Serviço indisponível. Tente novamente.' });
+      if (!res.headersSent) {
+        const realMessage = error instanceof Error && error.message ? error.message : 'Erro interno no servidor.';
+        send(res, error.status || 503, { ok: false, error: error.status ? error.message : realMessage });
+      }
       else if (!res.writableEnded) res.destroy();
     }
   }

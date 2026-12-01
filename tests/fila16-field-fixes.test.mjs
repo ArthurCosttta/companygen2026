@@ -6,7 +6,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import {
   sanitizeCustomerDisplayName,
   isShortClosingConfirmation,
-} from '../server/ai-sofia-local.mjs';
+} from '../server/whatsapp/core/index.mjs';
 import { sanitizePublicStoreProfile } from '../server/public-storefront-loader.mjs';
 import { listAllTickets } from '../server/support-and-qr.mjs';
 

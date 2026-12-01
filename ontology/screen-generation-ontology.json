@@ -1,0 +1,63 @@
+{
+  "schemaVersion": "1.0.0",
+  "domain": "Geracao_de_Telas_e_Carregadores_UI",
+  "updatedAt": "2026-11-27T11:55:00-03:00",
+  "purpose": "Mapeamento ontologico completo de todos os fluxos de geracao de tela/vitrine, seus carregadores de progresso (ate 80% / 100%), impactos no render React e persistencia sem custo extra de creditos GLM.",
+  "entities": {
+    "AsymptoticProgressBar": {
+      "ownerFile": "src/components/ui/AsymptoticProgressBar.tsx",
+      "isolation": "React.memo leaf component com estado interno isolado (pct, msgIdx) e useVisibilityAwareInterval(220ms)",
+      "targetBehavior": "Avanca suavemente ate capPct (80% padrao) sem re-renderizar arvores pesadas pai nem congelar a UI"
+    },
+    "OnboardingStep4Loader": {
+      "ownerFile": "src/components/views/onboarding/OnboardingIgnitionView.tsx",
+      "backendRoute": "POST /api/store-molde/analyze-brief (0 cr)",
+      "serverHandler": "server/storefront-molde-fs.mjs:handleStorefrontMoldeRoutes (1568)",
+      "creditCost": 0
+    },
+    "OnboardingSynthesisLoader": {
+      "ownerFile": "src/components/views/onboarding/OnboardingSynthesisStage.tsx",
+      "backendRoutes": [
+        "POST /api/store-molde/generate-full",
+        "GET /api/store-molde/job/:jobId",
+        "POST /api/workspace/cg1/compile"
+      ],
+      "stageCeilingRule": "Em designing_experience (chamada GLM principal), o teto assintotico nunca trava em 48%; escala ate max(80, base+12)% e finaliza em 100% na conclusao"
+    },
+    "SingleScreenExpansionFlow": {
+      "triggerView": "src/components/views/storefront/EditorialStoreControlView.tsx (Nova Tela)",
+      "modals": [
+        "src/components/views/storefront/StorePagesExpansionModal.tsx",
+        "src/components/views/storefront/DynamicBriefQuestionsModal.tsx"
+      ],
+      "backendRoutes": [
+        "POST /api/store-molde/analyze-brief (0 cr)",
+        "POST /api/store-molde/create-page"
+      ],
+      "sideEffectRule": "create-page ja persiste formulasIr em profile.json via persistIrIntoProfile; EditorialStoreControlView nao deve disparar PUT /api/profile redundante nem chamar GLM extra (apenas invalidateAndRecompileCg1(skipGlm=true) + loadBusinessProfile)"
+    }
+  },
+  "detectedConflictsAndDelta": [
+    {
+      "id": "CONFLICT-LOADER-01",
+      "title": "OnboardingIgnitionView e OnboardingSynthesisStage re-renderizavam toda a arvore a cada tick",
+      "actualState": "Estado loadingProgressPct e progressPct vivia nos componentes raiz pesados; cada tick re-renderizava formularios, cards Framer Motion e memorias de catalogo, travando a interface",
+      "targetState": "Estado de progresso movido para o componente folha React.memo AsymptoticProgressBar; pai nao re-renderiza durante os ticks do carregador",
+      "filesToPatch": ["src/components/ui/AsymptoticProgressBar.tsx", "src/components/views/onboarding/OnboardingIgnitionView.tsx", "src/components/views/onboarding/OnboardingSynthesisStage.tsx"]
+    },
+    {
+      "id": "CONFLICT-LOADER-02",
+      "title": "Barra de sintese travava em 26% / 48% durante a fase GLM em vez de progredir ate 80%",
+      "actualState": "synthesisCeilingPct calculava base + 14 (26% em reading_catalog, 48% em designing_experience), deixando a barra parada por dezenas de segundos",
+      "targetState": "synthesisCeilingPct usa Math.max(80, synthesisBasePct + 12) ate hydrating_blueprint, garantindo animacao continua ate 80%",
+      "filesToPatch": ["src/components/views/onboarding/OnboardingSynthesisStage.tsx"]
+    },
+    {
+      "id": "CONFLICT-LOADER-03",
+      "title": "Modal de gerar 1 tela (+ Nova Tela) nao mostrava carregador ate 80% e disparava PUT /api/profile redundante",
+      "actualState": "StorePagesExpansionModal e DynamicBriefQuestionsModal exibiam texto estatico sem barra ate 80%; onPageCreated reenviava formulasIr completo via PUT /api/profile apos create-page ja ter gravado no disco",
+      "targetState": "Ambos os modais exibem AsymptoticProgressBar (capPct=80) ao preparar/gerar a tela; EditorialStoreControlView chama invalidateAndRecompileCg1 + loadBusinessProfile sem PUT redundante e sem gastar credito extra GLM",
+      "filesToPatch": ["src/components/views/storefront/StorePagesExpansionModal.tsx", "src/components/views/storefront/DynamicBriefQuestionsModal.tsx", "src/components/views/storefront/EditorialStoreControlView.tsx"]
+    }
+  ]
+}

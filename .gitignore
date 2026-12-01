@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-hosting/
 dist-electron/
 release/
 test-results/
@@ -16,4 +17,11 @@ tsconfig.tsbuildinfo
 workspaces/
 ui_audit_screenshots/
 ui_audit_screenshots_after/
+.firebase/
+scratch/
+scripts/__pycache__/
+teste-companygen/
+bots/saida/
+*.mp4
+companygen-ontologia-relacoes.xlsx
 

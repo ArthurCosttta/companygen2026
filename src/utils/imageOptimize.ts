@@ -120,8 +120,8 @@ export async function validateAndOptimizeImageFile(
     throw new Error(INVALID_IMAGE_MSG);
   }
 
-  const maxDimension = Math.max(128, options.maxDimension ?? 1200);
-  const quality = Math.min(0.95, Math.max(0.5, options.quality ?? 0.82));
+  const maxDimension = Math.max(128, options.maxDimension ?? 1600);
+  const quality = Math.min(0.95, Math.max(0.5, options.quality ?? 0.9));
   const minRecommendedPx = options.minRecommendedPx ?? 500;
 
   const objectUrl = URL.createObjectURL(file);

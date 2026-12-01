@@ -1,6 +1,10 @@
 import { createClient, type User } from '@supabase/supabase-js';
 import config from '@/config/supabase-public.json';
-import { captureAndReportCrash } from '@/utils/crash-telemetry';
+import {
+  captureAndReportCrash,
+  getOrCreateSessionId,
+  newCorrelationId,
+} from '@/utils/crash-telemetry';
 
 export const supabase = createClient(
   import.meta.env.VITE_SUPABASE_URL || config.url,
@@ -104,13 +108,16 @@ export function toSupabaseUserFromShowcase(session: LocalShowcaseSession): User 
   } as User;
 }
 
-const DEFAULT_FETCH_TIMEOUT_MS = 15000;
-const AI_FETCH_TIMEOUT_MS = 75000;
-const LONG_FETCH_TIMEOUT_MS = 120000;
+const DEFAULT_FETCH_TIMEOUT_MS = 20000;
+const AI_FETCH_TIMEOUT_MS = 110000;
+const LONG_FETCH_TIMEOUT_MS = 210000;
+const PACKAGE_FETCH_TIMEOUT_MS = 960000;
 
 function resolveFetchTimeoutMs(input: string): number {
+  if (input.includes('/api/pipeline/build-package')) return PACKAGE_FETCH_TIMEOUT_MS;
   if (
     input.includes('generate-full') ||
+    input.includes('/api/workspace/cg1/') ||
     input.includes('create-page') ||
     input.includes('hunt') ||
     input.includes('generate-image') ||
@@ -120,7 +127,10 @@ function resolveFetchTimeoutMs(input: string): number {
   }
   if (
     input.includes('/api/whatsapp/ai/') ||
+    input.includes('/api/whatsapp/cg1/') ||
     input.includes('/api/ai/') ||
+    input.includes('/api/workspace/catalog/enrich') ||
+    input.includes('/api/onboarding/cg1-') ||
     input.includes('edit-block') ||
     input.includes('patch-section') ||
     input.includes('analyze-brief') ||
@@ -205,9 +215,13 @@ export async function authenticatedFetch(input: string, init?: RequestInit, expe
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const methodUpper = String(init?.method || 'GET').toUpperCase();
   const cleanRoute = input.split('?')[0];
+  const sessionId = getOrCreateSessionId();
+  const correlationId = newCorrelationId();
   const doFetch = async (tokenToUse: string) => {
     const reqHeaders = new Headers(init?.headers);
     reqHeaders.set('Authorization', 'Bearer ' + tokenToUse);
+    if (!reqHeaders.has('X-CG-Session-Id')) reqHeaders.set('X-CG-Session-Id', sessionId);
+    if (!reqHeaders.has('X-CG-Correlation-Id')) reqHeaders.set('X-CG-Correlation-Id', correlationId);
     if (activeSupportReadonlySession && !input.startsWith('/api/admin/')) {
       reqHeaders.set('X-Support-Readonly', '1');
     }

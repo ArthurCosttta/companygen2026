@@ -19,8 +19,8 @@ test('Batch order import endpoint & Kanban optimization exist cleanly', () => {
 
 test('Global AI agent & widget support batch commands, file attach, flip side, Ctrl+J, and Minha Biblioteca', () => {
   const agentSrc = readFileSync(new URL('../../server/ai-global-agent.mjs', import.meta.url), 'utf8');
-  assert.match(agentSrc, /delete_all_orders/);
-  assert.match(agentSrc, /create_whatsapp_flows/);
+  assert.match(agentSrc, /MUTATION_ACTION_TYPES/);
+  assert.doesNotMatch(agentSrc, /create_whatsapp_flows/);
   assert.match(agentSrc, /stepsExecuted/);
 
   const widgetSrc = readFileSync(new URL('../../src/components/ui/GlobalAiAssistantWidget.tsx', import.meta.url), 'utf8');

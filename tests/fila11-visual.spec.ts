@@ -126,7 +126,7 @@ test('FILA 11 Visual Proof — Admin Códigos (tags), Resgate Usuário (máx. 3)
         desktopFleet: [],
         desktopPolicy: { minSupportedVersion: '1.0.0', latestVersion: '1.0.0', forceUpdate: false, downloadUrl: '', releaseNotes: '' },
         canaryDomAlert: false,
-        engineHealth: { glm: { status: 'healthy', avgLatencyMs: 620, fallbackRatePct: 0 }, runpod: { status: 'healthy', queueDepth: 0 }, smtp: { status: 'healthy' }, failureRefunds24h: { glm: 0, runpod: 0, smtp: 0, other: 0, total: 0 } },
+        engineHealth: { deepseek: { status: 'healthy', avgLatencyMs: 620, fallbackRatePct: 0 }, smtp: { status: 'healthy' }, failureRefunds24h: { deepseek: 0, smtp: 0, other: 0, total: 0 } },
         unitEconomics: {},
         kiwifyEvents: [],
         featureFlags: {},

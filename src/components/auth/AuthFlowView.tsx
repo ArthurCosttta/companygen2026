@@ -1,85 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowRight,
+  Building2,
   Check,
+  Copy,
   Download,
   Eye,
   EyeOff,
   KeyRound,
+  Lock,
   Mail,
-  MessageSquare,
   Monitor,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Store,
+  Moon,
+  Sun,
+  Terminal,
 } from 'lucide-react';
 import { ActionButton, ModalContainer, useToast } from '@/components/ui';
+import { LegalDocumentsModal, type LegalTabId } from '@/components/legal/LegalDocumentsModal';
 import { PENDING_GUEST_CLAIM_KEY } from '@/components/auth/GuestClaimEmailModal';
 import { saveLocalShowcaseSession, supabase } from '@/services/supabase-client';
 import { resolveBrandedAppOrigin } from '@/components/views/storefront/storefront-utils';
 import { normalizeInviteCodeInput } from '@/utils/inviteCode';
-import { getBrandHorizontalLogo, useDocumentDarkMode } from '@/utils/themeLogos';
-
-type DesktopOsTarget = 'win64' | 'win32' | 'mac' | 'linux';
-
-const DESKTOP_OS_CATALOG: ReadonlyArray<{
-  id: DesktopOsTarget;
-  label: string;
-  shortLabel: string;
-  extLabel: string;
-  hint: string;
-  downloadName: string;
-}> = [
-  {
-    id: 'win64',
-    label: 'Windows 64-bit',
-    shortLabel: 'Win 64-bit',
-    extLabel: 'Instalador .EXE v1.1.0',
-    hint: 'Windows 10 / 11 padrão (instalador completo com WhatsApp integrado).',
-    downloadName: 'CompanyGen-Windows-64bit-1.1.0.exe',
-  },
-  {
-    id: 'win32',
-    label: 'Windows 32-bit / PC Leve',
-    shortLabel: 'Win 32-bit',
-    extLabel: 'Instalador .EXE Leve v1.1.0',
-    hint: 'Compatível com Windows 7 / 8 / 10 32-bit e computadores de caixa com pouca RAM.',
-    downloadName: 'CompanyGen-Windows-32bit-Leve-1.1.0.exe',
-  },
-  {
-    id: 'mac',
-    label: 'macOS',
-    shortLabel: 'macOS',
-    extLabel: 'App Launcher .ZIP',
-    hint: 'Mac Apple Silicon ou Intel — abre a loja em janela própria sem navegador pesado.',
-    downloadName: 'CompanyGen-macOS-App.zip',
-  },
-  {
-    id: 'linux',
-    label: 'Linux',
-    shortLabel: 'Linux',
-    extLabel: 'Launcher .ZIP (.sh)',
-    hint: 'Ubuntu, Debian, Mint ou Fedora em janela dedicada.',
-    downloadName: 'CompanyGen-Linux-App.zip',
-  },
-];
-
-function detectClientDesktopOs(): DesktopOsTarget {
-  if (typeof navigator === 'undefined') return 'win64';
-  const ua = `${navigator.userAgent || ''} ${navigator.platform || ''}`;
-  if (/Mac|Darwin/i.test(ua) && !/iPhone|iPad|iPod/i.test(ua)) return 'mac';
-  if (/Linux/i.test(ua) && !/Android/i.test(ua)) return 'linux';
-  if (/Windows|Win32|Win64|WOW64/i.test(ua)) {
-    const is64 = /Win64|WOW64|x64|amd64/i.test(ua);
-    const navMem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-    if (!is64 || (typeof navMem === 'number' && navMem <= 4)) {
-      return 'win32';
-    }
-    return 'win64';
-  }
-  return 'win64';
-}
+import { getBrandHorizontalLogo, toggleDocumentTheme, useDocumentDarkMode } from '@/utils/themeLogos';
 
 const SIGNUP_DRAFT_KEY = 'cg_signup_draft_v1';
 
@@ -139,25 +81,35 @@ export function AuthFlowView() {
   const [resetEmail, setResetEmail] = useState('');
   const [resetBusy, setResetBusy] = useState(false);
   const [resetMessage, setResetMessage] = useState('');
-  const [detectedOs] = useState<DesktopOsTarget>(() => detectClientDesktopOs());
-  const [selectedOs, setSelectedOs] = useState<DesktopOsTarget>(() => detectClientDesktopOs());
-  const selectedOsSpec =
-    DESKTOP_OS_CATALOG.find((item) => item.id === selectedOs) || DESKTOP_OS_CATALOG[0];
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTabId>('privacy');
+  const [cmdCopied, setCmdCopied] = useState(false);
 
-  const handleDownloadDesktopPackage = () => {
-    const downloadUrl = `/api/desktop/download?os=${encodeURIComponent(selectedOsSpec.id)}`;
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = selectedOsSpec.downloadName;
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    showToast({
-      type: 'success',
-      message: `Iniciando download para ${selectedOsSpec.label} (${selectedOsSpec.downloadName})...`,
-    });
-  };
+  const publicOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://companygen-app.web.app';
+  const windowsCmdInstallCommand = `curl -fL "${publicOrigin}/api/desktop/download?os=win" -o "%TEMP%\\CompanyGen-Setup.exe" && start "" "%TEMP%\\CompanyGen-Setup.exe"`;
+
+  async function handleCopyCmdInstall() {
+    try {
+      await navigator.clipboard.writeText(windowsCmdInstallCommand);
+      setCmdCopied(true);
+      showToast({
+        type: 'success',
+        message: 'Comando CMD copiado! Cole no Prompt de Comando (Win + R -> cmd).',
+        durationMs: 3200,
+      });
+      window.setTimeout(() => setCmdCopied(false), 2500);
+    } catch {
+      showToast({
+        type: 'error',
+        message: 'Copie o comando manualmente na caixa ou baixe o script .cmd.',
+        durationMs: 3500,
+      });
+    }
+  }
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -174,7 +126,7 @@ export function AuthFlowView() {
   const isCoolingDown = Date.now() < cooldownUntil;
   const isLoginBlocked = email.trim().length === 0 || password.length === 0 || isCoolingDown;
   const isSignupBlocked =
-    companyName.trim().length < 2 || !email.includes('@') || password.length < 6;
+    companyName.trim().length < 2 || !email.includes('@') || password.length < 6 || !termsAccepted;
 
   async function handleEnterWithActivationCode() {
     if (busy || codeBusy) return;
@@ -322,6 +274,8 @@ export function AuthFlowView() {
         options: {
           data: {
             company_name: companyName.trim(),
+            terms_accepted_at: new Date().toISOString(),
+            terms_version: '2026-11-26',
           },
         },
       });
@@ -403,180 +357,145 @@ export function AuthFlowView() {
   }
 
   return (
-    <main className="min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F8FAFC] text-[#09090B] dark:bg-[#090D16] dark:text-slate-100 md:grid md:grid-cols-2 md:items-stretch">
-      {/* Left Brand Panel (Editorial Minimalist — alinhado ao estilo Minha Loja) */}
+    <main className="relative min-h-dvh w-full max-w-full overflow-x-hidden bg-[#F8FAFC] text-[#09090B] dark:bg-[#141417] dark:text-white md:grid md:grid-cols-2 md:items-stretch">
+      {/* Botão flutuante de troca de tema */}
+      <div className="fixed top-4 right-4 z-30">
+        <button
+          type="button"
+          data-testid="auth-theme-toggle-btn"
+          onClick={() => toggleDocumentTheme()}
+          aria-label={isDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+          title={isDark ? 'Tema Claro' : 'Tema Escuro'}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-zinc-200 bg-white/95 px-3 text-xs font-medium text-zinc-700 shadow-2xs backdrop-blur transition hover:bg-zinc-50 hover:text-[#09090B] dark:border-white/15 dark:bg-[#1F1F23]/95 dark:text-zinc-200 dark:hover:bg-[#27272C] dark:hover:text-white"
+        >
+          {isDark ? (
+            <Sun className="size-3.5 text-zinc-300" strokeWidth={1.75} aria-hidden="true" />
+          ) : (
+            <Moon className="size-3.5 text-zinc-600" strokeWidth={1.75} aria-hidden="true" />
+          )}
+          <span>{isDark ? 'Claro' : 'Escuro'}</span>
+        </button>
+      </div>
+
+      {/* Left Promise Panel (Desktop esquerda: mensagem centralizada + download universal Windows e CMD) */}
       <section
         aria-label="Apresentação CompanyGen"
-        className="flex min-w-0 flex-col justify-between border-b border-[#E2E8F0] bg-white p-6 text-[#09090B] dark:border-[#1E293B] dark:bg-[#111726] dark:text-slate-100 sm:p-10 md:border-r md:border-b-0 md:p-12"
+        className="order-2 flex min-w-0 flex-col items-center justify-center border-t border-zinc-200/80 bg-[#FAFAFA] p-8 text-center text-[#09090B] dark:border-white/10 dark:bg-[#111114] dark:text-white md:order-1 md:border-t-0 md:border-r md:p-12"
       >
-        <div className="flex flex-col gap-2">
-          <img
-            src="/brand/logo-horizontal-clara.webp"
-            alt="CompanyGen"
-            className="h-9 w-auto self-start object-contain dark:hidden"
-          />
-          <img
-            src="/brand/logo-horizontal-escura.webp"
-            alt="CompanyGen"
-            className="hidden h-9 w-auto self-start object-contain dark:block"
-          />
-          <p className="text-xs font-medium text-[#64748B] dark:text-slate-400">
-            Vitrine Online & Atendimento WhatsApp
-          </p>
-
-          {/* Diagrama visual de 5s (Web 24h -> Sofia .exe -> Pedidos) */}
-          <div
-            data-testid="auth-flow-5s-diagram"
-            aria-label="Como o sistema funciona em 3 passos"
-            className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2.5"
-          >
-            <div className="flex items-center gap-2">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#09090B] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-200">
-                <Store className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="text-xs font-semibold text-[#09090B] dark:text-slate-200">Vitrine 24h Web</span>
-            </div>
-            <ArrowRight className="hidden sm:block size-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
-            <div className="flex items-center gap-2">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#10B981] dark:border-[#1E293B] dark:bg-[#090D16]">
-                <MessageSquare className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="text-xs font-semibold text-[#09090B] dark:text-slate-200">Sofia no PC (.exe)</span>
-            </div>
-            <ArrowRight className="hidden sm:block size-3.5 shrink-0 text-[#94A3B8]" aria-hidden="true" />
-            <div className="flex items-center gap-2">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#2563EB] dark:border-[#1E293B] dark:bg-[#090D16]">
-                <ShoppingBag className="size-3.5" aria-hidden="true" />
-              </span>
-              <span className="text-xs font-semibold text-[#09090B] dark:text-slate-200">Pedidos no Painel</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="hidden md:block my-8 space-y-5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#334155] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-300">
-            <Sparkles className="size-3.5 text-[#10B981]" aria-hidden="true" />
-            <span>Pronto para vender em minutos</span>
-          </div>
-
-          <h1 className="max-w-md font-serif text-[38px] font-extrabold leading-[1.02] tracking-[-0.03em] text-[#09090B] dark:text-white lg:text-[44px]">
+        <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6">
+          <h1 className="font-serif text-[34px] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#09090B] dark:text-white sm:text-[42px]">
             Sua loja online e seu WhatsApp trabalhando juntos
           </h1>
-          <p className="max-w-md text-sm leading-relaxed text-[#64748B] dark:text-slate-300">
-            Cadastre seus produtos, publique sua vitrine personalizada e receba pedidos organizados direto no WhatsApp e no painel de caixa.
-          </p>
 
-          <ul className="grid gap-3 pt-1 text-sm text-[#334155] dark:text-slate-200">
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#09090B] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-200">
-                <Store className="size-4" aria-hidden="true" />
+          {/* Download Universal para Todos os Windows + CMD */}
+          <div
+            data-testid="landing-windows-download-box"
+            className="w-full rounded-2xl border border-zinc-200/90 bg-white p-4 text-left shadow-xs dark:border-white/10 dark:bg-[#18181B]"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Monitor className="size-4 text-[#2563EB] dark:text-blue-400" strokeWidth={1.8} aria-hidden="true" />
+                <span className="text-xs font-bold tracking-tight text-[#09090B] dark:text-white">
+                  App Desktop · Todos os Windows
+                </span>
+              </div>
+              <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-300">
+                v1.1.0 · Win 11 / 10 / 8 / 7
               </span>
-              <span>Vitrine profissional pronta para compartilhar no Instagram</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#10B981] dark:border-[#1E293B] dark:bg-[#090D16]">
-                <MessageSquare className="size-4" aria-hidden="true" />
-              </span>
-              <span>WhatsApp real integrado com respostas rápidas e chave Pix</span>
-            </li>
-            <li className="flex items-center gap-3">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] text-[#2563EB] dark:border-[#1E293B] dark:bg-[#090D16]">
-                <ShoppingBag className="size-4" aria-hidden="true" />
-              </span>
-              <span>Controle de pedidos da vitrine e vendas do balcão em tempo real</span>
-            </li>
-          </ul>
-        </div>
-
-        <div
-          data-testid="landing-download-options"
-          className="mt-4 rounded-[14px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-[#334155] dark:border-[#1E293B] dark:bg-[#090D16] dark:text-slate-200 space-y-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Monitor className="size-4 text-[#09090B] dark:text-emerald-400" aria-hidden="true" />
-              <span className="font-bold text-[#09090B] dark:text-white">Baixar Aplicativo Desktop (v1.1.0)</span>
             </div>
-            <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#334155] dark:border-[#1E293B] dark:bg-[#111726] dark:text-slate-300">
-              Detectado: {DESKTOP_OS_CATALOG.find((o) => o.id === detectedOs)?.shortLabel}
-            </span>
-          </div>
 
-          <div role="radiogroup" aria-label="Selecione seu sistema operacional" className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-            {DESKTOP_OS_CATALOG.map((osOpt) => {
-              const active = selectedOs === osOpt.id;
-              return (
-                <button
-                  key={osOpt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  data-testid={`landing-os-select-${osOpt.id}`}
-                  onClick={() => setSelectedOs(osOpt.id)}
-                  className={`rounded-xl border px-2.5 py-2 text-left transition ${
-                    active
-                      ? 'border-[#09090B] bg-[#09090B] text-white dark:border-white dark:bg-white dark:text-[#09090B]'
-                      : 'border-[#E2E8F0] bg-white text-[#334155] hover:border-[#09090B]/30 dark:border-[#1E293B] dark:bg-[#111726] dark:text-slate-200'
-                  }`}
-                >
-                  <div className="text-[11.5px] font-bold leading-tight">{osOpt.shortLabel}</div>
-                  <div className={`mt-0.5 text-[10px] ${active ? 'text-slate-300 dark:text-slate-600' : 'text-[#64748B] dark:text-slate-400'}`}>
-                    {osOpt.id === 'win64'
-                      ? '.exe 64-bit'
-                      : osOpt.id === 'win32'
-                        ? '.exe Leve'
-                        : osOpt.id === 'mac'
-                          ? '.zip Mac'
-                          : '.zip Linux'}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between rounded-xl bg-slate-950/35 px-3 py-2.5">
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold text-white">
-                {selectedOsSpec.label} · {selectedOsSpec.extLabel}
-              </p>
-              <p className="text-[10.5px] text-slate-300 leading-snug">{selectedOsSpec.hint}</p>
-            </div>
-            <button
-              type="button"
-              data-testid="landing-download-os-btn"
-              onClick={handleDownloadDesktopPackage}
-              className="inline-flex shrink-0 min-h-[40px] items-center justify-center gap-2 rounded-xl bg-emerald-400 px-4 text-xs font-extrabold text-slate-950 shadow-sm transition hover:bg-emerald-300"
+            <a
+              href="/api/desktop/download?os=win"
+              download="CompanyGen-Setup-1.1.0-Windows-Universal.exe"
+              data-testid="landing-download-windows-universal"
+              className="mt-3 flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-[#09090B] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-zinc-800 dark:bg-white dark:text-[#09090B] dark:hover:bg-zinc-200"
             >
-              <Download className="size-4" aria-hidden="true" />
-              <span>Baixar {selectedOsSpec.shortLabel}</span>
-            </button>
-          </div>
-        </div>
+              <Download className="size-4 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+              <span>Baixar Instalador Universal (.exe)</span>
+            </a>
 
-        <div className="hidden md:flex items-center gap-2 pt-3 text-xs text-slate-300">
-          <ShieldCheck className="size-4 text-emerald-400" aria-hidden="true" />
-          <span>Dados isolados por conta e backup automático seguro</span>
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5 text-center">
+              <a
+                href="/api/desktop/download?os=win64"
+                download="CompanyGen-Windows-64bit-x64-1.1.0.exe"
+                data-testid="landing-download-win64"
+                className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-[#2563EB] dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-blue-500/40 dark:hover:text-blue-300"
+              >
+                Windows 64-bit
+              </a>
+              <a
+                href="/api/desktop/download?os=win32"
+                download="CompanyGen-Windows-32bit-x86-1.1.0.exe"
+                data-testid="landing-download-win32"
+                className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-[#2563EB] dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-blue-500/40 dark:hover:text-blue-300"
+              >
+                Windows 32-bit
+              </a>
+              <a
+                href="/api/desktop/download?os=win-arm64"
+                download="CompanyGen-Windows-ARM64-1.1.0.exe"
+                data-testid="landing-download-win-arm64"
+                className="rounded-lg border border-zinc-200 bg-zinc-50 px-2 py-1.5 text-[11px] font-semibold text-zinc-700 transition hover:border-blue-300 hover:bg-blue-50/70 hover:text-[#2563EB] dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300 dark:hover:border-blue-500/40 dark:hover:text-blue-300"
+              >
+                Windows ARM64
+              </a>
+            </div>
+
+            <div className="mt-3 rounded-xl border border-zinc-200/80 bg-[#F8FAFC] p-2.5 dark:border-white/10 dark:bg-[#111114]">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                  <Terminal className="size-3.5 text-zinc-500" strokeWidth={1.8} aria-hidden="true" />
+                  Instalar direto pelo CMD
+                </span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="/api/desktop/install.cmd"
+                    download="instalar-companygen.cmd"
+                    data-testid="landing-download-cmd-script"
+                    className="text-[10px] font-semibold text-zinc-500 underline underline-offset-2 hover:text-[#09090B] dark:text-zinc-400 dark:hover:text-white"
+                  >
+                    Baixar .cmd
+                  </a>
+                  <button
+                    type="button"
+                    data-testid="landing-copy-cmd-btn"
+                    onClick={() => void handleCopyCmdInstall()}
+                    className="inline-flex items-center gap-1 rounded-md border border-zinc-300 bg-white px-2 py-0.5 text-[10px] font-bold text-[#09090B] transition hover:bg-zinc-100 dark:border-white/15 dark:bg-[#27272C] dark:text-white dark:hover:bg-white/10"
+                  >
+                    {cmdCopied ? <Check className="size-3 text-emerald-600" /> : <Copy className="size-3" />}
+                    <span>{cmdCopied ? 'Copiado!' : 'Copiar CMD'}</span>
+                  </button>
+                </div>
+              </div>
+              <code
+                data-testid="landing-cmd-command"
+                className="block overflow-x-auto whitespace-nowrap rounded-lg bg-[#09090B] px-2.5 py-1.5 font-mono text-[10px] text-zinc-100 dark:bg-black/60"
+              >
+                {windowsCmdInstallCommand}
+              </code>
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Right Auth Card (TELA 01 Login / TELA 02 Signup) */}
+      {/* Right Auth Column (Desktop direita: login limpo sem borda externa arredondada) */}
       <section
         aria-labelledby="auth-heading"
-        className="flex min-w-0 items-center justify-center p-4 py-8 sm:p-8 md:p-12"
+        className="order-1 flex min-w-0 items-center justify-center bg-white px-6 py-10 text-[#09090B] dark:bg-[#18181B] dark:text-white sm:p-8 md:order-2 md:p-12"
       >
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="w-full max-w-[400px]">
           {validatedInvite ? (
             <div
               data-testid="auth-invite-banner"
-              className="mb-5 flex flex-col gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900"
+              className="mb-5 flex flex-col gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-xs text-zinc-800 dark:border-white/15 dark:bg-white/[0.04] dark:text-zinc-200"
             >
               <div className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+                <Check className="mt-0.5 size-4 shrink-0 text-zinc-700 dark:text-zinc-200" strokeWidth={1.75} />
                 <div>
-                  <p className="font-bold">
+                  <p className="font-semibold text-[#09090B] dark:text-white">
                     Convite {validatedInvite.code} validado (+{validatedInvite.credits} créditos de IA)
                   </p>
-                  <p className="text-[11px] text-emerald-700">
+                  <p className="mt-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
                     Entre ou crie sua conta abaixo para resgatar seus créditos imediatamente.
                   </p>
                 </div>
@@ -616,37 +535,75 @@ export function AuthFlowView() {
                       });
                     }
                   }}
-                  className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-center text-xs font-bold text-white hover:bg-emerald-800 transition"
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-center text-xs font-semibold text-[#09090B] transition hover:bg-zinc-100 dark:border-white/15 dark:bg-[#27272C] dark:text-white dark:hover:bg-white/10"
                 >
-                  Carregar Perfil de Teste (AI10-FARM-LUME) →
+                  Carregar Perfil de Teste (AI10-FARM-LUME)
                 </button>
               ) : null}
             </div>
           ) : null}
 
-          <div className="space-y-2">
+          {/* Cabeçalho do Login centralizado */}
+          <div className="flex flex-col items-center text-center">
             <img
               src={getBrandHorizontalLogo(isDark)}
               alt="CompanyGen"
               data-testid="auth-brand-logo"
-              className="mb-3 h-7 w-auto object-contain bg-transparent"
+              className="mb-4 h-7 w-auto object-contain bg-transparent"
             />
-            <p className="text-xs font-bold uppercase tracking-wider text-[#2563EB]">
-              {mode === 'signup' ? 'Nova loja' : 'Acesso do lojista'}
-            </p>
             <h2
               id="auth-heading"
-              className="text-2xl font-bold tracking-tight text-[#0F172A]"
+              className="text-2xl font-semibold tracking-tight text-[#09090B] dark:text-white"
             >
               {mode === 'signup'
-                ? 'Comece a Vender Online em Minutos'
-                : 'Entrar no CompanyGen'}
+                ? 'Criar conta da sua loja'
+                : 'Acessar painel da loja'}
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="mt-1.5 max-w-xs text-sm text-zinc-600 dark:text-zinc-400">
               {mode === 'signup'
-                ? 'Crie sua conta grátis para configurar sua vitrine e atender clientes.'
-                : 'Acesse o painel da sua loja e acompanhe pedidos em tempo real.'}
+                ? 'Configure sua vitrine com IA e conecte seu atendimento em poucos minutos.'
+                : 'Informe suas credenciais para gerenciar catálogo, vitrine e atendimento.'}
             </p>
+          </div>
+
+          {/* Seletor segmentado profissional de modo (Entrar vs Criar Loja) */}
+          <div
+            role="tablist"
+            aria-label="Modo de acesso"
+            className="mt-6 grid grid-cols-2 rounded-xl border border-zinc-200/80 bg-zinc-100/90 p-1 dark:border-white/10 dark:bg-white/[0.04]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              onClick={() => {
+                setMode('login');
+                setFeedback(null);
+              }}
+              className={
+                mode === 'login'
+                  ? 'rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#09090B] shadow-2xs transition dark:bg-[#27272C] dark:text-white'
+                  : 'rounded-lg px-3 py-2 text-xs font-medium text-zinc-600 transition hover:text-[#09090B] dark:text-zinc-400 dark:hover:text-white'
+              }
+            >
+              Entrar na conta
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
+              onClick={() => {
+                setMode('signup');
+                setFeedback(null);
+              }}
+              className={
+                mode === 'signup'
+                  ? 'rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#09090B] shadow-2xs transition dark:bg-[#27272C] dark:text-white'
+                  : 'rounded-lg px-3 py-2 text-xs font-medium text-zinc-600 transition hover:text-[#09090B] dark:text-zinc-400 dark:hover:text-white'
+              }
+            >
+              Criar conta da loja
+            </button>
           </div>
 
           <form
@@ -657,45 +614,252 @@ export function AuthFlowView() {
                 : 'Acesso ao Painel da Loja'
             }
             onSubmit={handleSubmit}
-            className="mt-6 space-y-4"
+            className="mt-5 space-y-4"
           >
             {mode === 'signup' ? (
               <div>
                 <label
                   htmlFor="auth-company-name"
-                  className="mb-1.5 block text-sm font-semibold text-[#0F172A]"
+                  className="mb-1.5 block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
                 >
-                  Nome da Sua Loja
+                  Nome da loja
                 </label>
-                <input
-                  id="auth-company-name"
-                  type="text"
-                  required
-                  aria-required="true"
-                  minLength={2}
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="Ex: Atelier Bella Vista"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
-                />
+                <div className="relative">
+                  <Building2
+                    className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                    strokeWidth={1.65}
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="auth-company-name"
+                    type="text"
+                    required
+                    aria-required="true"
+                    minLength={2}
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Ex: Atelier Bella Vista"
+                    className="h-11 w-full rounded-xl border border-zinc-300 bg-white pl-10 pr-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-white/15 dark:bg-[#141417] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#3B82F6] dark:focus:ring-[#3B82F6]/20"
+                  />
+                </div>
               </div>
             ) : null}
 
             <div>
+              <label
+                htmlFor="auth-email"
+                className="mb-1.5 block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+              >
+                {mode === 'signup' ? 'E-mail corporativo' : 'E-mail de acesso'}
+              </label>
+              <div className="relative">
+                <Mail
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                  strokeWidth={1.65}
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-email"
+                  type="email"
+                  autoComplete="email"
+                  required
+                  aria-required="true"
+                  autoFocus
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="lojista@empresa.com.br"
+                  className="h-11 w-full rounded-xl border border-zinc-300 bg-white pl-10 pr-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-white/15 dark:bg-[#141417] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#3B82F6] dark:focus:ring-[#3B82F6]/20"
+                />
+              </div>
+            </div>
+
+            <div>
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
-                  htmlFor="auth-activation-code"
-                  className="block text-sm font-semibold text-[#0F172A]"
+                  htmlFor="auth-password"
+                  className="block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
                 >
-                  Código de ativação / acesso
+                  {mode === 'signup' ? 'Senha (mín. 6 caracteres)' : 'Senha'}
                 </label>
-                <span className="text-[11px] font-medium text-slate-400">
-                  Opcional se já tiver conta
-                </span>
+                {mode === 'login' ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setResetEmail(email);
+                      setResetMessage('');
+                      setResetModalOpen(true);
+                    }}
+                    className="text-xs font-medium text-zinc-500 transition hover:text-[#2563EB] dark:text-zinc-400 dark:hover:text-white"
+                  >
+                    Esqueci minha senha
+                  </button>
+                ) : null}
               </div>
+
               <div className="relative">
+                <Lock
+                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                  strokeWidth={1.65}
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                  required
+                  aria-required="true"
+                  minLength={mode === 'signup' ? 6 : undefined}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="h-11 w-full rounded-xl border border-zinc-300 bg-white pl-10 pr-11 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 dark:border-white/15 dark:bg-[#141417] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#3B82F6] dark:focus:ring-[#3B82F6]/20"
+                />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Ocultar Senha' : 'Mostrar Senha'}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="bg-transparent absolute inset-y-0 right-1 flex w-10 items-center justify-center rounded-lg border-0 text-zinc-500 shadow-none transition hover:text-[#09090B] dark:text-zinc-400 dark:hover:text-white"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" strokeWidth={1.65} aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" strokeWidth={1.65} aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {feedback ? (
+              <div
+                role={feedback.error ? 'alert' : 'status'}
+                className={
+                  feedback.duplicate
+                    ? 'rounded-xl border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200'
+                    : feedback.error
+                      ? 'rounded-xl border border-red-300/70 bg-red-50/80 p-3 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/30 dark:text-red-300'
+                      : 'rounded-xl border border-emerald-300/70 bg-emerald-50/70 p-3 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-200'
+                }
+              >
+                <span>{feedback.message}</span>
+                {feedback.duplicate ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login');
+                      setFeedback(null);
+                    }}
+                    className="ml-2 font-semibold underline underline-offset-4"
+                  >
+                    Fazer Login
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+
+            {mode === 'signup' ? (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 text-xs text-zinc-600 dark:border-white/10 dark:bg-white/[0.03] dark:text-zinc-400">
+                <input
+                  type="checkbox"
+                  data-testid="auth-terms-checkbox"
+                  checked={termsAccepted}
+                  onChange={(e) => setTermsAccepted(e.target.checked)}
+                  className="mt-0.5 size-4 shrink-0 rounded border-zinc-300 text-[#2563EB] focus:ring-[#2563EB] dark:border-white/20"
+                />
+                <span>
+                  Li e aceito os{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setLegalTab('terms');
+                      setLegalOpen(true);
+                    }}
+                    className="font-semibold text-[#2563EB] underline underline-offset-2 dark:text-blue-400"
+                  >
+                    Termos de Uso
+                  </button>{' '}
+                  e a{' '}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setLegalTab('privacy');
+                      setLegalOpen(true);
+                    }}
+                    className="font-semibold text-[#2563EB] underline underline-offset-2 dark:text-blue-400"
+                  >
+                    Política de Privacidade (LGPD)
+                  </button>
+                  .
+                </span>
+              </label>
+            ) : null}
+
+            <ActionButton
+              type="submit"
+              variant="primary"
+              size={46}
+              fullWidth
+              disabled={mode === 'login' ? isLoginBlocked : isSignupBlocked}
+              isLoading={busy}
+              loadingText={mode === 'signup' ? 'Criando loja...' : 'Entrando...'}
+              className="cg-brand-blue bg-[#2563EB] hover:bg-[#1D4ED8] text-white disabled:opacity-60"
+              rightIcon={
+                mode === 'signup' ? (
+                  <Check className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                ) : (
+                  <ArrowRight className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                )
+              }
+            >
+              {mode === 'signup'
+                ? 'Criar Conta e Iniciar'
+                : 'Entrar no Painel'}
+            </ActionButton>
+          </form>
+
+          {/* Divisor discreto + Bloco organizado de Código de Ativação */}
+          <div className="relative my-6 flex items-center">
+            <div className="flex-grow border-t border-zinc-200 dark:border-white/10" />
+            <span className="mx-3 shrink-0 text-[11px] font-medium uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
+              ou código de acesso
+            </span>
+            <div className="flex-grow border-t border-zinc-200 dark:border-white/10" />
+          </div>
+
+          <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 dark:border-white/10 dark:bg-white/[0.03]">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label
+                htmlFor="auth-activation-code"
+                className="text-xs font-semibold text-zinc-800 dark:text-zinc-200"
+              >
+                Código de ativação
+              </label>
+              <button
+                type="button"
+                data-testid="auth-open-access-btn"
+                onClick={() => {
+                  try {
+                    const url = new URL(window.location.href);
+                    url.pathname = '/access';
+                    url.searchParams.delete('route');
+                    window.history.pushState({}, '', url.toString());
+                  } catch (err) {
+                    console.warn('[AuthFlowView] Falha ao atualizar histórico de navegação:', err);
+                  }
+                  window.dispatchEvent(new CustomEvent('companygen:open-access'));
+                }}
+                className="text-[11px] font-medium text-zinc-500 transition hover:text-[#09090B] dark:text-zinc-400 dark:hover:text-white"
+              >
+                Tela de convite completa
+              </button>
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
                 <KeyRound
-                  className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400"
+                  className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-zinc-400 dark:text-zinc-500"
+                  strokeWidth={1.65}
                   aria-hidden="true"
                 />
                 <input
@@ -708,198 +872,53 @@ export function AuthFlowView() {
                   value={activationCode}
                   onChange={(e) => setActivationCode(normalizeInviteCodeInput(e.target.value))}
                   placeholder="AI10-XXXX-XXXX"
-                  className="min-h-[46px] w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 font-mono text-sm font-bold tracking-wider text-[#0F172A] placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+                  className="h-10 w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 font-mono text-xs font-semibold tracking-wider text-[#09090B] placeholder:font-sans placeholder:font-normal placeholder:tracking-normal placeholder:text-zinc-400 focus:border-[#2563EB] focus:outline-none dark:border-white/15 dark:bg-[#141417] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-[#3B82F6]"
                 />
               </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="auth-email"
-                className="mb-1.5 block text-sm font-semibold text-[#0F172A]"
+              <button
+                type="button"
+                data-testid="auth-enter-with-code-btn"
+                disabled={busy || codeBusy}
+                onClick={() => void handleEnterWithActivationCode()}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 text-xs font-semibold text-[#09090B] transition hover:bg-zinc-100 disabled:opacity-60 dark:border-white/15 dark:bg-[#27272C] dark:text-white dark:hover:bg-white/10"
               >
-                {mode === 'signup' ? 'Seu Melhor E-mail' : 'E-mail de Acesso'}
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                autoComplete="email"
-                required
-                aria-required="true"
-                autoFocus
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="lojista@empresa.com.br"
-                className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
-              />
+                <span>{codeBusy ? 'Validando...' : 'Entrar com código'}</span>
+              </button>
             </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <label
-                  htmlFor="auth-password"
-                  className="block text-sm font-semibold text-[#0F172A]"
-                >
-                  {mode === 'signup' ? 'Crie uma Senha Forte' : 'Sua Senha'}
-                </label>
-                {mode === 'login' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setResetEmail(email);
-                      setResetMessage('');
-                      setResetModalOpen(true);
-                    }}
-                    className="text-xs font-medium text-slate-500 underline-offset-4 hover:text-[#2563EB] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-                  >
-                    Esqueci minha senha
-                  </button>
-                ) : null}
-              </div>
-
-              <div className="relative">
-                <input
-                  id="auth-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  required
-                  aria-required="true"
-                  minLength={mode === 'signup' ? 6 : undefined}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white pr-12 pl-3.5 text-sm text-[#0F172A] placeholder:text-slate-400 focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
-                />
-                <button
-                  type="button"
-                  aria-label={showPassword ? 'Ocultar Senha' : 'Mostrar Senha'}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute inset-y-0 right-1 flex min-w-[44px] items-center justify-center rounded-lg text-slate-500 hover:text-[#0F172A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-                >
-                  {showPassword ? (
-                    <EyeOff className="size-[18px]" aria-hidden="true" />
-                  ) : (
-                    <Eye className="size-[18px]" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-              {mode === 'signup' ? (
-                <p className="mt-1 text-xs text-slate-500">
-                  Mínimo de 6 letras e números
-                </p>
-              ) : null}
-            </div>
-
-            {feedback ? (
-              <div
-                role={feedback.error ? 'alert' : 'status'}
-                className={
-                  feedback.duplicate
-                    ? 'rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900'
-                    : feedback.error
-                      ? 'rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700'
-                      : 'rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800'
-                }
-              >
-                <span>{feedback.message}</span>
-                {feedback.duplicate ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('login');
-                      setFeedback(null);
-                    }}
-                    className="ml-2 font-semibold text-[#1D4ED8] underline underline-offset-4"
-                  >
-                    Fazer Login
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
-
-            <ActionButton
-              type="submit"
-              variant="primary"
-              size={48}
-              fullWidth
-              disabled={mode === 'login' ? isLoginBlocked : isSignupBlocked}
-              isLoading={busy}
-              loadingText={mode === 'signup' ? 'Criando loja...' : 'Entrando...'}
-              rightIcon={
-                mode === 'signup' ? (
-                  <Check className="size-[18px]" aria-hidden="true" />
-                ) : (
-                  <ArrowRight className="size-[18px]" aria-hidden="true" />
-                )
-              }
-            >
-              {mode === 'signup'
-                ? 'Criar Minha Conta e Começar'
-                : 'Entrar no Meu Painel'}
-            </ActionButton>
-
-            <button
-              type="button"
-              data-testid="auth-enter-with-code-btn"
-              disabled={busy || codeBusy}
-              onClick={() => void handleEnterWithActivationCode()}
-              className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-50 px-4 text-sm font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-60"
-            >
-              <KeyRound className="size-4 shrink-0" aria-hidden="true" />
-              <span>
-                {codeBusy
-                  ? 'Validando código de acesso...'
-                  : 'Entrar com código de acesso (sem senha) →'}
-              </span>
-            </button>
-          </form>
-
-          <div className="mt-4 text-center">
-            <button
-              type="button"
-              data-testid="auth-open-access-btn"
-              onClick={() => {
-                try {
-                  const url = new URL(window.location.href);
-                  url.pathname = '/access';
-                  url.searchParams.delete('route');
-                  window.history.pushState({}, '', url.toString());
-                } catch (err) {
-                  console.warn('[AuthFlowView] Falha ao atualizar histórico de navegação:', err);
-                }
-                window.dispatchEvent(new CustomEvent('companygen:open-access'));
-              }}
-              className="text-xs font-medium text-slate-600 hover:text-[#2563EB] transition"
-            >
-              Possui código de convite?{' '}
-              <span className="font-bold underline underline-offset-2">Inserir código de acesso</span>
-            </button>
           </div>
 
-          <div className="mt-4 border-t border-slate-100 pt-4 text-center">
-            {mode === 'login' ? (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('signup');
-                  setFeedback(null);
-                }}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-              >
-                Criar conta da minha loja
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setMode('login');
-                  setFeedback(null);
-                }}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-[#2563EB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-              >
-                Já tenho conta · Fazer Login
-              </button>
-            )}
+          {/* Rodapé legal discreto centralizado */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 border-t border-zinc-100 pt-4 text-[11px] text-zinc-500 dark:border-white/10 dark:text-zinc-400">
+            <button
+              type="button"
+              data-testid="auth-open-privacy-link"
+              onClick={() => {
+                setLegalTab('privacy');
+                setLegalOpen(true);
+              }}
+              className="transition hover:text-[#09090B] dark:hover:text-white"
+            >
+              Privacidade
+            </button>
+            <span className="text-zinc-300 dark:text-zinc-700">·</span>
+            <button
+              type="button"
+              data-testid="auth-open-terms-link"
+              onClick={() => {
+                setLegalTab('terms');
+                setLegalOpen(true);
+              }}
+              className="transition hover:text-[#09090B] dark:hover:text-white"
+            >
+              Termos de Uso
+            </button>
+            <span className="text-zinc-300 dark:text-zinc-700">·</span>
+            <a
+              href="mailto:privacidade@companygen.store"
+              className="transition hover:text-[#09090B] dark:hover:text-white"
+            >
+              Contato DPO
+            </a>
           </div>
         </div>
       </section>
@@ -927,12 +946,13 @@ export function AuthFlowView() {
             <ActionButton
               type="submit"
               form="reset-password-form"
-              variant="primary"
+              variant="primaryGradient"
               size={46}
               disabled={!resetEmail.includes('@')}
               isLoading={resetBusy}
               loadingText="Enviando..."
-              leftIcon={<Mail className="size-4" aria-hidden="true" />}
+              className="dark:bg-white dark:text-[#09090B] dark:hover:bg-zinc-200"
+              leftIcon={<Mail className="size-4 bg-transparent" strokeWidth={1.75} aria-hidden="true" />}
             >
               Enviar Link de Recuperação
             </ActionButton>
@@ -947,7 +967,7 @@ export function AuthFlowView() {
           <div>
             <label
               htmlFor="reset-password-email"
-              className="mb-1.5 block text-sm font-semibold text-[#0F172A]"
+              className="mb-1.5 block text-xs font-semibold text-zinc-800 dark:text-zinc-200"
             >
               E-mail cadastrado
             </label>
@@ -959,20 +979,21 @@ export function AuthFlowView() {
               value={resetEmail}
               onChange={(e) => setResetEmail(e.target.value)}
               placeholder="lojista@empresa.com.br"
-              className="min-h-[48px] w-full rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20"
+              className="h-11 w-full rounded-xl border border-zinc-300 bg-white px-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#09090B] focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:border-white/15 dark:bg-[#141417] dark:text-white dark:placeholder:text-zinc-500 dark:focus:border-white"
             />
           </div>
 
           {resetMessage ? (
             <p
               role="status"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"
+              className="rounded-xl border border-emerald-300/70 bg-emerald-50/70 p-3 text-sm text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/30 dark:text-emerald-200"
             >
               {resetMessage}
             </p>
           ) : null}
         </form>
       </ModalContainer>
+      <LegalDocumentsModal open={legalOpen} initialTab={legalTab} onOpenChange={setLegalOpen} />
     </main>
   );
 }

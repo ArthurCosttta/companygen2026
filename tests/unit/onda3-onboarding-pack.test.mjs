@@ -8,7 +8,7 @@ test('White-label UI files contain zero visible GLM branding leaks', () => {
     'src/components/views/onboarding/OnboardingSynthesisStage.tsx',
     'src/components/views/storefront/DynamicBriefQuestionsModal.tsx',
     'src/components/views/whatsapp/WhatsAppConnectionView.tsx',
-    'src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx',
+    'src/components/views/whatsapp/LibraryPanel.tsx',
   ];
   for (const rel of files) {
     const content = readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
@@ -23,7 +23,7 @@ test('Onboarding includes 80% loading progress bar, free-text question notes, an
     'utf8',
   );
   assert.match(ignition, /ignition-loading-bar-80/);
-  assert.match(ignition, /ignition-q-custom-text-/);
+  assert.match(ignition, /Responder com IA/);
   assert.match(ignition, /PreBuildPagesCartStep/);
   assert.match(ignition, /useDraftAutoSave/);
 

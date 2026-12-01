@@ -96,6 +96,7 @@ if "%NEED_BUILD%"=="1" (
 
 set "COMPANYGEN_URL=http://127.0.0.1:1245/?theme=light"
 set "COMPANYGEN_LOCAL_ONLY=1"
+set "CG_PERSISTENCE=local"
 powershell -NoProfile -Command "Get-NetTCPConnection -LocalPort 1245 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }; Get-CimInstance Win32_Process -Filter 'Name=''electron.exe''' -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*companygen*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>&1
 echo [3/3] Abrindo o CompanyGen Desktop ^(Tema Claro otimizado^)...
 start "" /D "%COMPANYGEN_PROJECT%" "%COMPANYGEN_PROJECT%\node_modules\electron\dist\electron.exe" "%COMPANYGEN_PROJECT%\desktop\main.mjs"

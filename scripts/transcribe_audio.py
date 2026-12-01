@@ -18,6 +18,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -30,6 +31,8 @@ DEFAULT_VISION_MODEL = os.environ.get("LOCAL_VISION_MODEL", "Salesforce/blip-ima
 
 _MODEL_CACHE = None
 _VISION_CACHE = None
+_MODEL_LOCK = threading.Lock()
+_VISION_LOCK = threading.Lock()
 
 
 def detect_magic_ext(data: bytes) -> Optional[str]:
@@ -50,14 +53,15 @@ def detect_magic_ext(data: bytes) -> Optional[str]:
 
 def get_model(model_name: str = DEFAULT_MODEL):
     global _MODEL_CACHE
-    if _MODEL_CACHE is None:
-        from faster_whisper import WhisperModel  # type: ignore
+    with _MODEL_LOCK:
+        if _MODEL_CACHE is None:
+            from faster_whisper import WhisperModel  # type: ignore
 
-        _MODEL_CACHE = WhisperModel(
-            model_name,
-            device=DEFAULT_DEVICE,
-            compute_type=DEFAULT_COMPUTE,
-        )
+            _MODEL_CACHE = WhisperModel(
+                model_name,
+                device=DEFAULT_DEVICE,
+                compute_type=DEFAULT_COMPUTE,
+            )
     return _MODEL_CACHE
 
 
@@ -80,32 +84,61 @@ def transcribe_file(file_path: str, model_name: str = DEFAULT_MODEL, language: s
 
 def get_vision_model(vision_name: str = DEFAULT_VISION_MODEL):
     global _VISION_CACHE
-    if _VISION_CACHE is None:
-        from transformers import BlipForConditionalGeneration, BlipProcessor  # type: ignore
+    with _VISION_LOCK:
+        if _VISION_CACHE is None:
+            from transformers import BlipForConditionalGeneration, BlipProcessor  # type: ignore
 
-        try:
-            processor = BlipProcessor.from_pretrained(vision_name, local_files_only=True)
-            model = BlipForConditionalGeneration.from_pretrained(vision_name, local_files_only=True)
-        except Exception:
-            processor = BlipProcessor.from_pretrained(vision_name)
-            model = BlipForConditionalGeneration.from_pretrained(vision_name)
-        model.eval()
-        _VISION_CACHE = (processor, model)
+            try:
+                processor = BlipProcessor.from_pretrained(vision_name, local_files_only=True)
+                model = BlipForConditionalGeneration.from_pretrained(vision_name, local_files_only=True)
+            except Exception:
+                processor = BlipProcessor.from_pretrained(vision_name)
+                model = BlipForConditionalGeneration.from_pretrained(vision_name)
+            model.eval()
+            _VISION_CACHE = (processor, model)
     return _VISION_CACHE
 
 
 def describe_image_bytes(raw_bytes: bytes, question: str = "") -> dict:
     import io
     import torch  # type: ignore
-    from PIL import Image  # type: ignore
+    from PIL import Image, ImageStat  # type: ignore
 
     img = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
+    w, h = img.size
     processor, model = get_vision_model()
-    inputs = processor(img, return_tensors="pt")
-    with torch.no_grad():
-        out = model.generate(**inputs, max_new_tokens=55, repetition_penalty=1.35)
-    caption = processor.decode(out[0], skip_special_tokens=True).strip()
-    return {"description": caption, "model": DEFAULT_VISION_MODEL}
+
+    captions = []
+    wants_text = any(term in question.lower() for term in ("texto", "escrito", "marca", "etiqueta", "rótulo"))
+    prompts = ["the text or brand shown on this object or screen is" if wants_text else "close up photo of"]
+    for prompt_text in prompts:
+        inputs = (
+            processor(img, prompt_text, return_tensors="pt")
+            if prompt_text
+            else processor(img, return_tensors="pt")
+        )
+        with torch.no_grad():
+            out = model.generate(**inputs, max_new_tokens=40, repetition_penalty=1.35)
+        decoded = processor.decode(out[0], skip_special_tokens=True).strip()
+        if decoded and decoded not in captions:
+            captions.append(decoded)
+
+    # Resumo básico de cor/iluminação e orientação para evitar respostas genéricas
+    thumb = img.resize((32, 32))
+    r, g, b = [int(round(v)) for v in ImageStat.Stat(thumb).mean[:3]]
+    aspect = "vertical/retrato" if h > w * 1.15 else "horizontal/paisagem" if w > h * 1.15 else "quadrada"
+    color_hint = (
+        "tons escuros/pretos"
+        if max(r, g, b) < 75
+        else "tons claros/brancos"
+        if min(r, g, b) > 195
+        else f"RGB médio ({r},{g},{b})"
+    )
+    summary = " | ".join(captions)
+    if question:
+        summary = f"{summary} | pergunta_cliente={question[:100]}"
+    summary = f"{summary} | imagem={w}x{h} ({aspect}), {color_hint}"
+    return {"description": summary.strip(), "model": DEFAULT_VISION_MODEL}
 
 
 def run_server(host: str, port: int, model_name: str):
@@ -115,7 +148,7 @@ def run_server(host: str, port: int, model_name: str):
     app = FastAPI(title="CompanyGen Whisper STT & Local Vision", version="1.1.0")
     expected_token = os.environ.get("STT_TOKEN", "").strip()
 
-    # Pré-carrega o modelo STT no startup para eliminar cold start por requisição
+    # Pré-carrega apenas o STT leve; BLIP Vision carrega sob demanda para poupar RAM ociosa
     get_model(model_name)
 
     @app.get("/health")

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { transformCatalogData } from '../server/ai-spreadsheet-engine.mjs';
-import { handleWhatsappAiRoutes } from '../server/ai-sofia-local.mjs';
+import { handleWhatsappAiRoutes } from '../server/whatsapp/core/index.mjs';
 
 const BENCHMARK_DIR = path.resolve('tests/fixtures/benchmark_v2');
 
@@ -44,7 +44,7 @@ test('DOC C03 + DOC C04: 10 planilhas multi-nicho geram arquétipos, componentes
       `${c.file} deve recomendar componente ${c.expectComp} (recebeu ${result.spreadsheetSignals.recommendedComponents.join(', ')})`,
     );
     assert.ok(Array.isArray(result.recommendedSubpages) && result.recommendedSubpages.length >= 2);
-    assert.ok(Array.isArray(result.whatsappMessageFlows) && result.whatsappMessageFlows.length >= 3);
+    assert.equal(result.whatsappMessageFlows, undefined, 'importação não deve inventar mensagens antes da página');
     distinctArchetypes.add(result.spreadsheetSignals.archetype);
   }
 

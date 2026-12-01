@@ -1,18 +1,24 @@
 import * as React from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Coins,
   Copy,
+  Layers,
   MessageCircle,
   Minus,
+  Moon,
   Plus,
   Send,
   ShoppingBag,
+  Sun,
   Tag,
   Trash2,
   X,
 } from 'lucide-react';
+import { toggleDocumentTheme, useDocumentDarkMode } from '@/utils/themeLogos';
 import {
   buildDefaultMensagemMolde,
   formatCurrencyBRL,
@@ -26,19 +32,14 @@ import {
 } from '@/schemas/profile.schema';
 import type { WhatsappRuntimeStatus } from '@/hooks/useConnectionPhase';
 import { FormulaTreeRenderer } from './FormulaTreeRenderer';
-import { StorefrontAiInspector } from './StorefrontAiInspector';
 import { StorePagesExpansionModal } from './StorePagesExpansionModal';
-import { StorefrontPostGenWhatsappModal } from './StorefrontPostGenWhatsappModal';
 import {
   sanitizeFormulaV9Document,
   type FormulaV9Document,
 } from '@/schemas/formula-v9.schema';
 import { ensureFormulaV9 } from '../../../../shared/formula-ir/neutral-fallback-v9.mjs';
 import { authenticatedFetch } from '@/services/supabase-client';
-import {
-  updateBusinessProfile,
-  type ProfileSnapshot,
-} from '@/services/profile-service';
+import type { ProfileSnapshot } from '@/services/profile-service';
 import {
   ActionButton,
   DrawerContainer,
@@ -54,6 +55,9 @@ import {
   sanitizeProductForCustomerDisplay,
 } from './storefront-utils';
 import { ensureVitrineFontLoaded } from '@/utils/dynamic-vitrine-fonts';
+import { validateAndOptimizeImageFile } from '@/utils/imageOptimize';
+import { useCgStorefrontCompiler } from '@/hooks/useCgStorefrontCompiler';
+import { listEditorialExtraPages } from './editorial-extra-pages';
 
 export interface StoreCartItem {
   productId: string;
@@ -74,6 +78,8 @@ export interface CustomerStorefrontViewProps {
   hidePreviewBanner?: boolean;
   isLoading?: boolean;
   runtimeStatus?: WhatsappRuntimeStatus | null;
+  creditBalance?: number;
+  onOpenCheckout?: () => void;
   onBackToAdmin?: () => void;
   onGoToOrders?: () => void;
   onProfileUpdated?: (snap: ProfileSnapshot) => void;
@@ -114,9 +120,9 @@ export function CustomerStorefrontView({
   mode = 'public',
   hidePreviewBanner = false,
   runtimeStatus,
+  creditBalance: creditBalanceProp,
+  onOpenCheckout,
   onBackToAdmin,
-  onGoToOrders,
-  onProfileUpdated,
   onOrderCreated,
 }: CustomerStorefrontViewProps) {
   const { showToast } = useToast();
@@ -127,7 +133,6 @@ export function CustomerStorefrontView({
   const [detailQty, setDetailQty] = React.useState(1);
   const [cartOpen, setCartOpen] = React.useState(false);
   const [lastDirectWaUrl, setLastDirectWaUrl] = React.useState<string>('');
-  const [lastSimulatedOrderRef, setLastSimulatedOrderRef] = React.useState<string>('');
 
   // Checkout fields
   const [customerName, setCustomerName] = React.useState('');
@@ -136,7 +141,6 @@ export function CustomerStorefrontView({
   const [deliveryNotes, setDeliveryNotes] = React.useState('');
   const [paymentMethod, setPaymentMethod] = React.useState<'pix' | 'credit_card' | 'cash'>('pix');
   const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [simulatingOrder, setSimulatingOrder] = React.useState(false);
   const [brokenImages, setBrokenImages] = React.useState<Record<string, boolean>>({});
   const [couponExpanded, setCouponExpanded] = React.useState(false);
   const [couponInput, setCouponInput] = React.useState('');
@@ -168,15 +172,10 @@ export function CustomerStorefrontView({
     }
   }, [cart, storageKey]);
 
-  const [aiInspectorOpen, setAiInspectorOpen] = React.useState(false);
   const [expansionModalOpen, setExpansionModalOpen] = React.useState(false);
-  const [previewViewport, setPreviewViewport] = React.useState<'desktop' | 'mobile'>('desktop');
-  const [whatsappFlowsModalOpen, setWhatsappFlowsModalOpen] = React.useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const q = new URLSearchParams(window.location.search);
-    return q.get('modal') === 'whatsapp' || q.get('postgen') === 'whatsapp';
-  });
-  const [creditBalance, setCreditBalance] = React.useState<number | null>(null);
+  const [creditBalance, setCreditBalance] = React.useState<number | null>(
+    typeof creditBalanceProp === 'number' ? creditBalanceProp : null,
+  );
   const [activePageSlug, setActivePageSlug] = React.useState<string>(() => {
     if (typeof window === 'undefined') return 'home';
     const q = new URLSearchParams(window.location.search).get('page');
@@ -184,7 +183,79 @@ export function CustomerStorefrontView({
   });
   const [patchedFormulaOverride, setPatchedFormulaOverride] = React.useState<FormulaV9Document | null>(null);
   const storefrontMainRef = React.useRef<HTMLElement | null>(null);
+  const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+  const slotFileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const pendingUploadSlotRef = React.useRef<string>('');
   const canUseAiModify = mode === 'preview' || Boolean(onBackToAdmin);
+  const {
+    stateDoc: cg1State,
+    loading: cgLoading,
+    compiling: cgCompiling,
+    generateSlot,
+    uploadSlot,
+  } = useCgStorefrontCompiler(mode === 'preview', ownerId);
+  const [forceInstantFallback, setForceInstantFallback] = React.useState(false);
+  const rawCg1Html = React.useMemo(() => {
+    const mainHtml =
+      mode === 'public'
+        ? cg1State?.htmlPublic || ''
+        : cg1State?.htmlEditor || cg1State?.htmlPublic || '';
+    const raw = activePageSlug === 'home'
+      ? mainHtml
+      : cg1State?.extraPages?.[`${activePageSlug}.html`] || mainHtml;
+    if (!raw || typeof window === 'undefined') return raw;
+    try {
+      return raw.replace(
+        /(src=["'])(\/api\/store-molde\/)/gi,
+        `$1${window.location.origin}$2`,
+      );
+    } catch {
+      return raw;
+    }
+  }, [activePageSlug, cg1State?.extraPages, cg1State?.htmlEditor, cg1State?.htmlPublic, mode]);
+  const showCg1Iframe = Boolean(rawCg1Html) && !forceInstantFallback;
+
+  React.useEffect(() => {
+    if (!showCg1Iframe) return;
+    const onIframeMessage = (ev: MessageEvent) => {
+      if (
+        typeof window !== 'undefined' &&
+        ev.origin &&
+        ev.origin !== 'null' &&
+        ev.origin !== window.location.origin
+      ) {
+        return;
+      }
+      const d = ev?.data;
+      if (!d || typeof d !== 'object') return;
+      if (d.type === 'cg:route-changed' && typeof d.routeId === 'string') {
+        setActivePageSlug(String(d.routeId || 'home'));
+      } else if (d.type === 'cg:slot-action' && typeof d.slotId === 'string') {
+        if (d.action === 'upload') {
+          pendingUploadSlotRef.current = d.slotId;
+          slotFileInputRef.current?.click();
+        } else if (d.action === 'generate') {
+          void generateSlot(d.slotId).then((res) => {
+            if (res) {
+              showToast({
+                type: 'success',
+                message: 'Foto do espaço atualizada com sucesso!',
+                durationMs: 2600,
+              });
+            }
+          });
+        }
+      } else if (d.type === 'cg:whatsapp-checkout' && d.url) {
+        showToast({
+          type: 'success',
+          message: 'Pedido preparado para envio no WhatsApp!',
+          durationMs: 2600,
+        });
+      }
+    };
+    window.addEventListener('message', onIframeMessage);
+    return () => window.removeEventListener('message', onIframeMessage);
+  }, [generateSlot, showCg1Iframe, showToast]);
 
   React.useEffect(() => {
     if (!canUseAiModify) return;
@@ -213,7 +284,13 @@ export function CustomerStorefrontView({
       active = false;
       window.removeEventListener('companygen:credits-updated', onCreditsUpdated);
     };
-  }, [canUseAiModify, expansionModalOpen, aiInspectorOpen]);
+  }, [canUseAiModify, expansionModalOpen]);
+
+  React.useEffect(() => {
+    if (typeof creditBalanceProp === 'number') {
+      setCreditBalance(creditBalanceProp);
+    }
+  }, [creditBalanceProp]);
 
   const baseFormulaStamp = String(
     (profile as unknown as { storefrontFormula?: { updatedAt?: string } })?.storefrontFormula?.updatedAt ||
@@ -658,241 +735,335 @@ export function CustomerStorefrontView({
   }
 
   const detailSanitized = detailProduct ? sanitizeProductForCustomerDisplay(detailProduct) : null;
-  const activeThemeMode = 'light';
-  const isCarbonDark = false;
+  const appIsDark = useDocumentDarkMode();
+  const activeThemeMode = appIsDark ? 'dark' : 'light';
   const isOwnerQueryPreview =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('ownerPreview') === '1';
   const showOwnerPreviewBar = (mode === 'preview' || isOwnerQueryPreview) && !hidePreviewBanner;
 
+  const floatingPages = React.useMemo(() => {
+    const normalizeSlug = (raw: string) =>
+      String(raw || 'home')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'home';
+    const cgPages = Array.isArray(cg1State?.pages) ? cg1State.pages : [];
+    const editorialPages = listEditorialExtraPages(cg1State);
+    if (showCg1Iframe && editorialPages.length > 0) return [{ slug: 'home', title: 'Principal' }, ...editorialPages];
+    if (showCg1Iframe && cgPages.length > 0) {
+      const seen = new Set<string>(['home']);
+      const list = [{ slug: 'home', title: 'Principal' }];
+      for (const pg of cgPages) {
+        const s = normalizeSlug(String(pg.slug || pg.id || ''));
+        if (!s || seen.has(s)) continue;
+        seen.add(s);
+        list.push({ slug: s, title: String(pg.title || pg.slug || 'Página') });
+      }
+      return list;
+    }
+    return [
+      { slug: 'home', title: 'Principal' },
+      ...subpagesList.map((pg) => ({
+        slug: normalizeSlug(String(pg.slug || 'pagina')),
+        title: String(pg.title || pg.slug || 'Página'),
+      })),
+    ];
+  }, [cg1State, showCg1Iframe, subpagesList]);
+
+  const handleSelectStorePage = (slug: string) => {
+    const clean = slug || 'home';
+    setActivePageSlug(clean);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (clean === 'home') url.searchParams.delete('page');
+      else url.searchParams.set('page', clean);
+      window.history.replaceState({}, '', url.toString());
+    }
+    if (showCg1Iframe && !cg1State?.extraPages?.[`${clean}.html`] && iframeRef.current?.contentWindow) {
+      iframeRef.current.contentWindow.postMessage({ type: 'cg:navigate-route', routeId: clean }, '*');
+    }
+  };
+
+  const [activeVitrineModal, setActiveVitrineModal] = React.useState<'none' | 'pages' | 'share'>('none');
+  const vitrineNavRef = React.useRef<HTMLElement | null>(null);
+  const vitrineBtnRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const vitrineModalRef = React.useRef<HTMLDivElement | null>(null);
+
+  const toggleVitrineModal = React.useCallback((modalId: 'pages' | 'share') => {
+    setActiveVitrineModal((prev) => (prev === modalId ? 'none' : modalId));
+  }, []);
+
+  React.useEffect(() => {
+    if (activeVitrineModal === 'none') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveVitrineModal('none');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeVitrineModal]);
+
+  const formattedTokens =
+    typeof creditBalance === 'number'
+      ? Number.isInteger(creditBalance)
+        ? String(creditBalance)
+        : creditBalance.toFixed(1).replace('.', ',')
+      : '0';
+
   const publicStoreLink = React.useMemo(() => {
     if (typeof window === 'undefined') return '';
-    const u = new URL(window.location.href);
-    u.search = '';
-    u.searchParams.set('view', 'store');
-    if (ownerId) u.searchParams.set('u', ownerId);
-    else if (profile.publishedStore?.publicSlug) {
-      u.searchParams.set('loja', profile.publishedStore.publicSlug);
+    if (!profile.publishedStore?.published || !profile.publishedStore.publicSlug) return '';
+    const rawSlug = profile.publishedStore.publicSlug;
+    const u = new URL(window.location.origin);
+    if (rawSlug) {
+      u.pathname = `/l/${encodeURIComponent(rawSlug)}`;
+    } else if (ownerId) {
+      u.searchParams.set('view', 'store');
+      u.searchParams.set('u', ownerId);
     }
     if (activePageSlug && activePageSlug !== 'home') {
       u.searchParams.set('page', activePageSlug);
     }
     return u.toString();
-  }, [activePageSlug, ownerId, profile.publishedStore?.publicSlug]);
-
-  const handleSimulateFirstOrder = async () => {
-    if (simulatingOrder) return;
-    const sample = activeProducts[0];
-    if (!sample) {
-      showToast({ type: 'amber', message: 'Adicione ao menos 1 produto para simular o pedido.' });
-      return;
-    }
-    setSimulatingOrder(true);
-    try {
-      const response = await authenticatedFetch(
-        '/api/orders',
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            isSimulation: true,
-            customerName: 'Pedido de Teste (Simulação)',
-            paymentMethod: 'pix',
-            deliveryAddress: { mode: 'retirada', notes: 'Simulação guiada do lojista' },
-            shippingCents: 0,
-            items: [
-              {
-                sku: sample.sku,
-                name: sample.name,
-                variation: sample.variation || 'Padrão',
-                qty: 1,
-              },
-            ],
-          }),
-        },
-        ownerId,
-      );
-      const raw = await response.json().catch(() => ({}));
-      if (response.ok && raw.order) {
-        const orderRef = String(raw.order.order_ref || 'SIM-1');
-        setLastSimulatedOrderRef(orderRef);
-        onOrderCreated?.(raw.order as BusinessOrder);
-        if (ownerId) {
-          updateBusinessProfile(
-            (draft) => {
-              draft.onboarding = {
-                ...draft.onboarding,
-                completedFirstSimulatedOrder: true,
-              };
-            },
-            undefined,
-            ownerId,
-          )
-            .then((snap) => onProfileUpdated?.(snap))
-            .catch(() => {});
-        }
-        showToast({
-          type: 'success',
-          message: `1º Pedido simulado (#${orderRef}) criado! Confira na aba Pedidos.`,
-          durationMs: 4000,
-        });
-      }
-    } finally {
-      setSimulatingOrder(false);
-    }
-  };
+  }, [activePageSlug, ownerId, profile.business?.name, profile.publishedStore?.publicSlug]);
 
   return (
     <div
       data-testid="tela-40-v5-storefront"
       data-theme-mode={activeThemeMode}
-      className={
-        isCarbonDark
-          ? 'min-h-full bg-[#09090B] text-white'
-          : 'min-h-full bg-[#F8FAFC] text-[#0F172A]'
-      }
-      style={
-        isCarbonDark
-          ? { backgroundColor: '#09090B', color: '#FFFFFF' }
-          : undefined
-      }
+      className="min-h-full bg-[#F8FAFC] text-[#0F172A]"
     >
-      {/* Faixa Modo Preview do Lojista (sticky no topo com Desktop/Celular + copiar link + simular 1º pedido) */}
+      {/* Barra Central Flutuante Unificada da Vitrine (mesma linguagem visual da barra principal do app) */}
       {showOwnerPreviewBar ? (
-        <div
-          data-testid="storefront-owner-preview-bar"
-          className={
-            isCarbonDark
-              ? 'sticky top-0 z-40 min-h-[40px] border-b border-[#27272A] bg-[#121215] px-4 py-1.5 text-white'
-              : 'sticky top-0 z-40 min-h-[40px] border-b border-blue-200 bg-[#EFF6FF] px-4 py-1.5'
-          }
-        >
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
-            <div
-              className={`flex flex-wrap items-center gap-2 text-xs font-semibold ${
-                isCarbonDark ? 'text-[#F4F4F5]' : 'text-[#0F172A]'
+        <div className="sticky top-0 z-50 mx-auto flex w-full max-w-[1360px] flex-col items-center px-3 pt-3 pb-1">
+          <nav
+            ref={vitrineNavRef}
+            data-testid="vitrine-left-nav"
+            aria-label="Controles centrais da vitrine"
+            className="flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full border border-[#CBD5E1] bg-white p-1.5 text-[#09090B] shadow-[0_10px_30px_rgba(15,23,42,0.10)] dark:border-white/15 dark:bg-[#18181B] dark:text-white dark:shadow-[0_16px_42px_rgba(0,0,0,0.48)]"
+          >
+            {onBackToAdmin ? (
+              <>
+                <button
+                  type="button"
+                  data-testid="storefront-back-admin-btn"
+                  aria-label="Voltar ao Painel"
+                  onClick={onBackToAdmin}
+                  className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold text-[#09090B] transition-colors hover:bg-[#F1F5F9] hover:text-[#2563EB] dark:text-white dark:hover:bg-white/10"
+                >
+                  <ArrowLeft className="size-3.5" aria-hidden="true" />
+                  <span>Minha Loja</span>
+                </button>
+                <span className="h-4 w-px shrink-0 bg-[#E2E8F0] dark:bg-white/15" aria-hidden="true" />
+              </>
+            ) : null}
+
+            <button
+              ref={(el) => {
+                vitrineBtnRefs.current.pages = el;
+              }}
+              type="button"
+              data-testid="vitrine-nav-btn-pages"
+              aria-label="Telas da Vitrine"
+              aria-expanded={activeVitrineModal === 'pages'}
+              onClick={() => toggleVitrineModal('pages')}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                activeVitrineModal === 'pages'
+                  ? 'bg-[#09090B] text-white dark:bg-white dark:text-[#09090B]'
+                  : 'text-[#09090B] hover:bg-[#F1F5F9] hover:text-[#2563EB] dark:text-white dark:hover:bg-white/10'
               }`}
             >
-              <span className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span>Prévia da sua loja</span>
-              <div
-                role="group"
-                aria-label="Alternar visualização Desktop ou Celular"
-                className="ml-2 inline-flex items-center rounded-lg border border-slate-300/80 bg-white/90 p-0.5 text-[11px] font-bold text-slate-700"
+              <Layers className="size-3.5" aria-hidden="true" />
+              <span>Telas ({floatingPages.length})</span>
+            </button>
+
+            {canUseAiModify ? (
+              <button
+                type="button"
+                data-testid="open-expansion-modal-btn"
+                aria-label="Criar Nova Tela"
+                onClick={() => {
+                  setActiveVitrineModal('none');
+                  setExpansionModalOpen(true);
+                }}
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold text-[#2563EB] transition-colors hover:bg-[#EFF6FF] dark:text-blue-400 dark:hover:bg-white/10"
               >
-                <button
-                  type="button"
-                  data-testid="preview-viewport-desktop"
-                  onClick={() => setPreviewViewport('desktop')}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    previewViewport === 'desktop' ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  Desktop
-                </button>
-                <button
-                  type="button"
-                  data-testid="preview-viewport-mobile"
-                  onClick={() => setPreviewViewport('mobile')}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    previewViewport === 'mobile' ? 'bg-slate-900 text-white' : 'hover:bg-slate-100'
-                  }`}
-                >
-                  Celular (390px)
-                </button>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {publicStoreLink ? (
-                <ActionButton
-                  variant="secondary"
-                  size={44}
-                  copyText={publicStoreLink}
-                  data-testid="owner-preview-copy-link"
-                  leftIcon={<Copy className="size-3.5" />}
-                >
-                  Copiar link
-                </ActionButton>
-              ) : null}
-              <ActionButton
-                variant="primary"
-                size={44}
-                isLoading={simulatingOrder}
-                loadingText="Simulando..."
-                data-testid="owner-preview-simulate-order-btn"
-                leftIcon={<ShoppingBag className="size-3.5" />}
-                onClick={() => void handleSimulateFirstOrder()}
+                <Plus className="size-3.5" aria-hidden="true" />
+                <span>Nova Tela</span>
+              </button>
+            ) : null}
+
+            <button
+              ref={(el) => {
+                vitrineBtnRefs.current.share = el;
+              }}
+              type="button"
+              data-testid="vitrine-nav-btn-share"
+              aria-label="Link Público e Créditos"
+              aria-expanded={activeVitrineModal === 'share'}
+              onClick={() => toggleVitrineModal('share')}
+              className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[12px] font-bold transition-colors ${
+                activeVitrineModal === 'share'
+                  ? 'bg-[#09090B] text-white dark:bg-white dark:text-[#09090B]'
+                  : 'text-[#059669] hover:bg-emerald-50 dark:text-[#10B981] dark:hover:bg-white/10'
+              }`}
+            >
+              <Copy className="size-3.5" aria-hidden="true" />
+              <span>Link Público</span>
+            </button>
+
+            {creditBalance !== null ? (
+              <button
+                type="button"
+                data-testid="storefront-tokens-pill-btn"
+                onClick={() => {
+                  setActiveVitrineModal('none');
+                  onOpenCheckout?.();
+                }}
+                title="Saldo de créditos IA"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold tabular-nums text-[#09090B] transition-colors hover:bg-[#F1F5F9] dark:text-white dark:hover:bg-white/10"
               >
-                Simular 1º Pedido (Teste)
-              </ActionButton>
-              {canUseAiModify ? (
-                <>
+                <Coins className="size-3.5 text-[#2563EB] dark:text-emerald-400" aria-hidden="true" />
+                <span>{formattedTokens} cr</span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              data-testid="storefront-theme-toggle-btn"
+              onClick={() => toggleDocumentTheme()}
+              aria-label={appIsDark ? 'Mudar para tema claro' : 'Mudar para tema escuro'}
+              title={appIsDark ? 'Tema Claro' : 'Tema Escuro'}
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-transparent text-[#09090B] transition-colors hover:bg-[#F1F5F9] hover:text-[#2563EB] dark:text-white dark:hover:bg-white/10"
+            >
+              {appIsDark ? <Sun className="size-3.5" aria-hidden="true" /> : <Moon className="size-3.5" aria-hidden="true" />}
+            </button>
+          </nav>
+
+          {activeVitrineModal !== 'none' && (
+            <div
+              aria-hidden="true"
+              data-testid="vitrine-docked-backdrop"
+              onClick={() => setActiveVitrineModal('none')}
+              className="fixed inset-0 z-40 bg-transparent"
+            />
+          )}
+
+          <AnimatePresence mode="wait">
+            {activeVitrineModal !== 'none' && (
+              <m.div
+                key={activeVitrineModal}
+                ref={vitrineModalRef}
+                role="dialog"
+                data-testid={`vitrine-docked-modal-${activeVitrineModal}`}
+                aria-label={activeVitrineModal === 'pages' ? 'Telas da Vitrine' : 'Link Público e Créditos'}
+                initial={{ opacity: 0, y: -6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -6, scale: 0.96 }}
+                transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
+                className="relative z-50 mt-2 flex w-[min(420px,calc(100vw-24px))] flex-col overflow-hidden rounded-[22px] border border-[#CBD5E1] bg-white text-[#09090B] shadow-[0_18px_46px_rgba(15,23,42,0.18)] dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] px-4 py-3 dark:border-white/10">
+                  <div className="flex min-w-0 items-center gap-2">
+                    {activeVitrineModal === 'pages' ? (
+                      <Layers className="size-4 shrink-0 text-[#2563EB] dark:text-[#10B981]" aria-hidden="true" />
+                    ) : (
+                      <Copy className="size-4 shrink-0 text-[#059669] dark:text-[#10B981]" aria-hidden="true" />
+                    )}
+                    <h2 className="truncate text-sm font-extrabold">
+                      {activeVitrineModal === 'pages' ? `Telas (${floatingPages.length})` : 'Link & Créditos'}
+                    </h2>
+                  </div>
                   <button
                     type="button"
-                    data-testid="open-whatsapp-flows-btn"
-                    onClick={() => setWhatsappFlowsModalOpen(true)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50"
+                    data-testid="vitrine-docked-modal-close"
+                    aria-label="Fechar"
+                    onClick={() => setActiveVitrineModal('none')}
+                    className="inline-flex size-8 items-center justify-center rounded-full bg-transparent text-[#09090B] hover:bg-[#F1F5F9] hover:text-[#2563EB] dark:text-white dark:hover:bg-white/10"
                   >
-                    <MessageCircle className="size-3.5 text-emerald-600" aria-hidden="true" />
-                    <span>Mensagens WhatsApp</span>
+                    <X className="size-4" aria-hidden="true" />
                   </button>
-                  <button
-                    type="button"
-                    data-testid="open-expansion-modal-btn"
-                    onClick={() => setExpansionModalOpen(true)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 shadow-2xs transition-colors hover:bg-slate-50"
-                  >
-                    <Plus className="size-3.5" aria-hidden="true" />
-                    <span>Nova Tela</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="open-ai-inspector-btn"
-                    onClick={() => setAiInspectorOpen((v) => !v)}
-                    className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white transition-all hover:bg-slate-800"
-                  >
-                    <span>Modificar com a Inteligência Artificial</span>
-                  </button>
-                </>
-              ) : null}
-              {lastSimulatedOrderRef ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    data-testid="owner-preview-simulated-badge"
-                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg bg-emerald-100 px-2.5 text-xs font-bold text-emerald-900"
-                  >
-                    <Check className="size-3.5" aria-hidden="true" />
-                    <span>#{lastSimulatedOrderRef} criado</span>
-                  </span>
-                  {onGoToOrders ? (
-                    <ActionButton
-                      variant="success"
-                      size={44}
-                      data-testid="owner-preview-open-orders-btn"
-                      onClick={onGoToOrders}
-                    >
-                      Ver Pedido nos Pedidos →
-                    </ActionButton>
-                  ) : null}
                 </div>
-              ) : null}
-              {onBackToAdmin ? (
-                <ActionButton
-                  variant="secondary"
-                  size={44}
-                  leftIcon={<ArrowLeft className="size-4" />}
-                  onClick={onBackToAdmin}
-                  className={
-                    isCarbonDark
-                      ? '!border-[#27272A] !bg-[#18181B] !text-white hover:!bg-[#27272A]'
-                      : undefined
-                  }
-                >
-                  Voltar ao Painel
-                </ActionButton>
-              ) : null}
-            </div>
-          </div>
+
+                <div className="max-h-[60vh] overflow-y-auto p-4 space-y-2.5">
+                  {activeVitrineModal === 'pages' ? (
+                    <>
+                      <div className="space-y-1.5" data-testid="storefront-floating-top-pill">
+                        {floatingPages.map((pg) => {
+                          const isActive = activePageSlug === pg.slug;
+                          return (
+                            <button
+                              key={pg.slug}
+                              type="button"
+                              data-testid={`page-switch-${pg.slug}`}
+                              aria-current={isActive ? 'page' : undefined}
+                              onClick={() => {
+                                handleSelectStorePage(pg.slug);
+                                setActiveVitrineModal('none');
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-left text-xs font-bold transition ${
+                                isActive
+                                  ? 'border-[#09090B] bg-[#09090B] text-white dark:border-white dark:bg-white dark:text-[#09090B]'
+                                  : 'border-[#CBD5E1] bg-white text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#222226] dark:text-white'
+                              }`}
+                            >
+                              <span className="min-w-0 truncate">{pg.title}</span>
+                              {isActive ? <Check className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {canUseAiModify ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveVitrineModal('none');
+                            setExpansionModalOpen(true);
+                          }}
+                          className="mt-2 flex w-full min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#2563EB] px-3 text-xs font-extrabold text-[#2563EB] hover:bg-blue-50 dark:text-blue-400"
+                        >
+                          <Plus className="size-3.5" aria-hidden="true" />
+                          <span>Adicionar Nova Tela</span>
+                        </button>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="space-y-3">
+                      {publicStoreLink ? (
+                        <div className="space-y-2">
+                          <span className="block text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                            Link desta página
+                          </span>
+                          <p className="break-all rounded-xl border border-[#CBD5E1] bg-slate-50 px-3 py-2 font-mono text-[11px] font-semibold text-[#09090B] dark:border-white/15 dark:bg-[#222226] dark:text-slate-200">
+                            {publicStoreLink}
+                          </p>
+                          <button
+                            type="button"
+                            data-testid="owner-preview-copy-link"
+                            onClick={() => {
+                              void copyTextToClipboard(publicStoreLink);
+                              showToast({
+                                type: 'success',
+                                message: 'Link da vitrine copiado!',
+                                durationMs: 2600,
+                              });
+                            }}
+                            className="flex w-full min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#09090B] px-3 text-xs font-extrabold text-white hover:bg-[#18181B] dark:bg-white dark:text-[#09090B]"
+                          >
+                            <Copy className="size-3.5" aria-hidden="true" />
+                            <span>Copiar Link Público</span>
+                          </button>
+                        </div>
+                      ) : <p className="text-xs text-slate-600">Publique a vitrine em Minha Loja para liberar o link público.</p>}
+                    </div>
+                  )}
+                </div>
+              </m.div>
+            )}
+          </AnimatePresence>
         </div>
       ) : null}
 
@@ -920,98 +1091,103 @@ export function CustomerStorefrontView({
         </div>
       ) : null}
 
-      {/* Faixa Navegador Multi-Telas (Page Switcher Strip: Home + Subpaginas geradas) */}
-      {(showOwnerPreviewBar || subpagesList.length > 0) && (subpagesList.length > 0 || canUseAiModify) ? (
-        <div
-          data-testid="store-pages-switcher-strip"
-          className={`border-b px-4 py-2 ${
-            isCarbonDark ? 'border-[#27272A] bg-[#0B0A09] text-zinc-200' : 'border-slate-200 bg-white text-slate-800'
-          }`}
-        >
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider opacity-60">Telas da Loja:</span>
-            <button
-              type="button"
-              data-testid="page-switch-home"
-              onClick={() => setActivePageSlug('home')}
-              className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                activePageSlug === 'home'
-                  ? 'bg-[#7E22CE] text-white'
-                  : isCarbonDark
-                    ? 'bg-white/10 text-zinc-200 hover:bg-white/20'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              Principal
-            </button>
-            {subpagesList.map((pg) => (
-              <button
-                key={pg.slug}
-                type="button"
-                data-testid={`page-switch-${pg.slug}`}
-                onClick={() => setActivePageSlug(pg.slug)}
-                className={`rounded-full px-3 py-1 text-xs font-bold transition-colors ${
-                  activePageSlug === pg.slug
-                    ? 'bg-[#7E22CE] text-white'
-                    : isCarbonDark
-                      ? 'bg-white/10 text-zinc-200 hover:bg-white/20'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                }`}
-              >
-                {pg.title}
-              </button>
-            ))}
-            {canUseAiModify ? (
-              <button
-                type="button"
-                onClick={() => setExpansionModalOpen(true)}
-                className="inline-flex items-center gap-1 rounded-full border border-dashed border-purple-400/55 px-3 py-1 text-xs font-bold text-purple-600 hover:bg-purple-50 dark:text-purple-300 dark:hover:bg-purple-950/40"
-              >
-                <Plus className="size-3" />
-                <span>Adicionar Tela</span>
-              </button>
-            ) : null}
-          </div>
-        </div>
-      ) : null}
-
-      {/* Grade de Produtos & Seções Modulares v9.0 */}
+      {/* Vitrine CG1 Compilada (GLM V4 Art Director) */}
       <main
         ref={storefrontMainRef}
         role="region"
         aria-label="Catálogo da Vitrine"
-        className={
-          previewViewport === 'mobile' && showOwnerPreviewBar
-            ? 'mx-auto my-4 w-full max-w-[390px] overflow-hidden rounded-[28px] border-4 border-slate-900/80 pb-24 shadow-2xl'
-            : 'w-full pb-24'
-        }
+        className="w-full"
       >
-        <FormulaTreeRenderer
-          formulaV9={visibleFormulaV9}
-          profile={profile}
-          products={activeProducts}
-          cartCount={totalItemsCount}
-          onOpenCart={() => setCartOpen(true)}
-          onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
-          onSelectProductDetail={(product) => handleOpenDetail(product)}
-          onDirectWhatsappSend={(message) => {
-            const url = openWhatsappSync(message);
-            if (!url) {
-              void copyTextToClipboard(message);
-              showToast({
-                type: 'amber',
-                message: 'Mensagem copiada! Conecte o número do WhatsApp nos Ajustes/WhatsApp.',
-                durationMs: 3200,
+        <input
+          ref={slotFileInputRef}
+          type="file"
+          data-testid="cg1-slot-file-input"
+          accept="image/png,image/jpeg,image/webp,image/gif"
+          className="sr-only"
+          onChange={async (ev) => {
+            const file = ev.target.files?.[0];
+            const slotId = pendingUploadSlotRef.current;
+            ev.target.value = '';
+            if (!file || !slotId) return;
+            try {
+              const optimized = await validateAndOptimizeImageFile(file, {
+                maxDimension: 1200,
+                quality: 0.85,
               });
-            } else {
+              const res = await uploadSlot(slotId, optimized.dataUrl);
+              if (res) {
+                showToast({
+                  type: 'success',
+                  message: 'Foto aplicada na vitrine com sucesso!',
+                  durationMs: 2600,
+                });
+              } else {
+                showToast({
+                  type: 'error',
+                  message: 'Não foi possível enviar esta imagem agora. Tente novamente.',
+                  durationMs: 3200,
+                });
+              }
+            } catch (err) {
               showToast({
-                type: 'success',
-                message: 'Link wa.me gerado para o WhatsApp conectado da loja!',
+                type: 'error',
+                message: err instanceof Error ? err.message : 'Formato de imagem inválido.',
                 durationMs: 3200,
               });
             }
           }}
         />
+        {showCg1Iframe ? (
+          <iframe
+            ref={iframeRef}
+            data-testid="cg1-compiled-iframe"
+            title={`Vitrine ${brandName}`}
+            srcDoc={rawCg1Html}
+            sandbox="allow-scripts allow-popups allow-forms allow-modals allow-same-origin"
+            className="min-h-[calc(100dvh-76px)] w-full border-0 bg-white"
+          />
+        ) : (cgLoading || cgCompiling) && !forceInstantFallback ? (
+          <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-center justify-center gap-4 p-8 text-center">
+            <div className="size-8 animate-spin rounded-full border-2 border-[#09090B] border-t-transparent dark:border-white dark:border-t-transparent" />
+            <p className="text-sm font-semibold text-[#0F172A] dark:text-white">
+              Carregando sua vitrine...
+            </p>
+            <button
+              type="button"
+              onClick={() => setForceInstantFallback(true)}
+              className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-[#09090B] hover:bg-slate-50"
+            >
+              Abrir visualização rápida agora
+            </button>
+          </div>
+        ) : (
+          <FormulaTreeRenderer
+            formulaV9={visibleFormulaV9}
+            profile={profile}
+            products={activeProducts}
+            cartCount={totalItemsCount}
+            onOpenCart={() => setCartOpen(true)}
+            onAddToCart={(product, qty = 1) => handleAddToCart(product, qty)}
+            onSelectProductDetail={(product) => handleOpenDetail(product)}
+            onDirectWhatsappSend={(message) => {
+              const url = openWhatsappSync(message);
+              if (!url) {
+                void copyTextToClipboard(message);
+                showToast({
+                  type: 'amber',
+                  message: 'Mensagem copiada! Conecte o número do WhatsApp nos Ajustes/WhatsApp.',
+                  durationMs: 3200,
+                });
+              } else {
+                showToast({
+                  type: 'success',
+                  message: 'Link wa.me gerado para o WhatsApp conectado da loja!',
+                  durationMs: 3200,
+                });
+              }
+            }}
+          />
+        )}
       </main>
 
       {/* Barra Flutuante da Sacola (Mobile + Desktop) */}
@@ -1494,85 +1670,8 @@ export function CustomerStorefrontView({
         )}
       </DrawerContainer>
 
-      {canUseAiModify && !aiInspectorOpen ? (
-        <button
-          type="button"
-          data-testid="floating-ai-inspector-btn"
-          onClick={() => setAiInspectorOpen(true)}
-          className="fixed bottom-5 right-5 z-[70] inline-flex min-h-[44px] items-center gap-2 rounded-full bg-slate-950 px-4 text-xs font-semibold text-white shadow-lg transition-transform hover:-translate-y-0.5"
-        >
-          <span>Modificar com a Inteligência Artificial</span>
-        </button>
-      ) : null}
-
       {canUseAiModify ? (
         <>
-          <StorefrontAiInspector
-            menuOpen={aiInspectorOpen}
-            onCloseMenu={() => setAiInspectorOpen(false)}
-            containerRef={storefrontMainRef}
-            profile={profile}
-            formulaV9={visibleFormulaV9}
-            pageFilename={activeSubpage?.filename}
-            creditBalance={creditBalance}
-            onCreditsChanged={(balanceAfter) => {
-              setCreditBalance(balanceAfter);
-              if (typeof window !== 'undefined') {
-                window.dispatchEvent(
-                  new CustomEvent('companygen:credits-updated', {
-                    detail: { balanceAfter, balance: balanceAfter },
-                  }),
-                );
-              }
-            }}
-            onFormulaUpdated={(nextDoc) => {
-              if (!activeSubpage) {
-                setPatchedFormulaOverride(sanitizeFormulaV9Document(nextDoc, profile) as FormulaV9Document);
-                return;
-              }
-              // Encontra a subpágina atualizada em nextDoc.pages por filename/slug sem sobrescrever com a Home
-              const matchedPage = Array.isArray(nextDoc.pages)
-                ? nextDoc.pages.find(
-                    (pg) =>
-                      (activeSubpage.filename && pg.filename === activeSubpage.filename) ||
-                      pg.slug === activeSubpage.slug,
-                  )
-                : undefined;
-
-              const nextPages = (activeFormulaV9.pages || []).map((pg) => {
-                const isTarget =
-                  (activeSubpage.filename && pg.filename === activeSubpage.filename) ||
-                  pg.slug === activeSubpage.slug;
-                if (!isTarget) return pg;
-                if (matchedPage) {
-                  return {
-                    ...pg,
-                    ...matchedPage,
-                    sections:
-                      Array.isArray(matchedPage.sections) && matchedPage.sections.length > 0
-                        ? matchedPage.sections
-                        : pg.sections,
-                    ...(matchedPage.atomicBlueprint
-                      ? { atomicBlueprint: matchedPage.atomicBlueprint }
-                      : pg.atomicBlueprint
-                        ? { atomicBlueprint: pg.atomicBlueprint }
-                        : {}),
-                  };
-                }
-                return pg;
-              });
-
-              setPatchedFormulaOverride(
-                sanitizeFormulaV9Document(
-                  {
-                    ...activeFormulaV9,
-                    pages: nextPages,
-                  },
-                  profile,
-                ) as FormulaV9Document,
-              );
-            }}
-          />
           <StorePagesExpansionModal
             open={expansionModalOpen}
             profile={profile}
@@ -1588,12 +1687,6 @@ export function CustomerStorefrontView({
               setExpansionModalOpen(false);
               onBackToAdmin?.();
             }}
-          />
-          <StorefrontPostGenWhatsappModal
-            isOpen={whatsappFlowsModalOpen}
-            onClose={() => setWhatsappFlowsModalOpen(false)}
-            profile={profile}
-            owner={ownerId}
           />
         </>
       ) : null}

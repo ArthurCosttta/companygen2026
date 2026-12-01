@@ -5,7 +5,6 @@ export type {
 } from './OnboardingIgnitionView';
 
 export type {
-  GenerateFullImageJobResult,
   GenerateFullStorefrontResponse,
   OnboardingSynthesisStageProps,
   StoreMoldeJobStage,

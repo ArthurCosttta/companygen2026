@@ -11,11 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import { ActionButton } from '@/components/ui/ActionButton';
+import { BentoGrid, BentoTile, useBentoPulseChain } from '@/components/ui/BentoGrid';
 import { useToast } from '@/components/ui/ToastProvider';
 import { authenticatedFetch } from '@/services/supabase-client';
 import { getBrandHorizontalLogo, useDocumentDarkMode } from '@/utils/themeLogos';
-import { CreditDurationSimulator } from './CreditDurationSimulator';
 import { RedeemCreditCodeCard } from '@/components/views/settings/RedeemCreditCodeCard';
+import { LegalDocumentsModal, type LegalTabId } from '@/components/legal/LegalDocumentsModal';
+import type { CreditPlan } from '@/schemas/checkout.schema';
+export type { CreditPlan };
 
 export interface CreditLedgerEntry {
   id: string;
@@ -25,20 +28,6 @@ export interface CreditLedgerEntry {
   reference_id?: string | null;
   metadata?: Record<string, unknown> | null;
   created_at: string;
-}
-
-export interface CreditPlan {
-  id: string;
-  slug: string;
-  name: string;
-  credits: number;
-  priceCents: number;
-  priceFormatted: string;
-  pricePerCredit: string;
-  savingsPercent: string | null;
-  popular: boolean;
-  kiwifyUrl?: string;
-  description: string;
 }
 
 export interface PaymentOrder {
@@ -96,6 +85,10 @@ export function CheckoutPlansView({ userId, initialSubTab = 'plans', onBackToApp
   const [confirmedCreditsDelta, setConfirmedCreditsDelta] = useState<number | null>(null);
   const [selectedOperationType, setSelectedOperationType] = useState<string | null>(null);
   const [hoveredEntry, setHoveredEntry] = useState<CreditLedgerEntry | null>(null);
+  const [hoveredPlanTile, setHoveredPlanTile] = useState<string | null>(null);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTabId>('withdrawal');
+  const { pulsingId: planPulsingId, triggerChain: triggerPlanChain } = useBentoPulseChain();
   const pollingIntervalRef = useRef<number | null>(null);
   const baselineBalanceRef = useRef<number>(0);
 
@@ -682,226 +675,334 @@ export function CheckoutPlansView({ userId, initialSubTab = 'plans', onBackToApp
             </section>
           </div>
         ) : (
-        /* Conteúdo Principal de Planos */
-        <div className="mt-6 space-y-6">
-          {userId ? (
-            <RedeemCreditCodeCard
-              userId={userId}
-              compact
-              onRedeemed={({ newBalance }) => setCurrentBalance(newBalance)}
-            />
-          ) : null}
-          <CreditDurationSimulator
-            plans={plans}
-            selectedPlanId={selectedPlanId}
-            onSelectPlan={setSelectedPlanId}
-            isDark={isDark}
-          />
-
-        <div className="grid gap-8 lg:grid-cols-3">
-          {/* Coluna 1 & 2: Seleção de Planos */}
-          <div className="lg:col-span-2 space-y-4">
-            <h2 className={`text-sm font-bold uppercase tracking-wider ${isDark ? 'text-slate-300' : 'text-[var(--cg-text-muted)]'}`}>
-              Escolha seu Pacote de Créditos (Sem Validade)
-            </h2>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              {plans.map((plan) => {
-                const isSelected = selectedPlanId === plan.id;
-                const cleanPrice = sanitizePlanPriceLabel(plan.priceFormatted);
-                return (
-                  <div
-                    key={plan.id}
-                    data-testid={`checkout-plan-card-${plan.id}`}
-                    onClick={() => {
-                      setSelectedPlanId(plan.id);
-                    }}
-                    className={`relative flex flex-col justify-between rounded-[14px] border p-5 cursor-pointer transition-colors ${
-                      plan.popular ? 'order-first sm:order-none' : ''
-                    } ${
-                      isSelected
-                        ? isDark
-                          ? 'border-[#3B82F6] bg-[#182034] ring-1 ring-[#3B82F6]/40'
-                          : 'border-[#09090B] bg-white ring-1 ring-[#09090B]'
-                        : isDark
-                          ? 'border-slate-800 bg-[#111726]/90 hover:border-slate-700 hover:bg-[#182034]'
-                          : 'border-[#E2E8F0] bg-white hover:border-[#09090B]/30'
-                    }`}
-                  >
-                    {/* Tag de Destaque */}
-                    {plan.popular && (
-                      <div className="absolute -top-2.5 left-4 rounded-full bg-[#09090B] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white dark:bg-white dark:text-[#09090B]">
-                        Recomendado
-                      </div>
-                    )}
-
-                    <div>
-                      <h3 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-[var(--cg-text)]'}`}>
-                        {plan.name}
-                      </h3>
-                      <div className="mt-3 flex items-baseline gap-1.5">
-                        <span className={`cg-tabular text-2xl font-black ${isDark ? 'text-white' : 'text-[var(--cg-text)]'}`}>
-                          {cleanPrice}
-                        </span>
-                        <span className={`text-[11px] font-medium ${isDark ? 'text-slate-400' : 'text-[var(--cg-text-muted)]'}`}>
-                          única
-                        </span>
-                      </div>
-
-                      <div className="cg-tabular mt-2 inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2 py-1 text-xs font-bold text-[#0867E8] dark:text-[#38BDF8]">
-                        <Sparkles className="size-3.5" />
-                        {plan.credits.toLocaleString('pt-BR')} Créditos
-                      </div>
-
-                      <p className={`mt-3 text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-[var(--cg-text-secondary)]'}`}>
-                        {plan.description}
-                      </p>
-                    </div>
-
-                    <div className={`mt-4 pt-3 border-t space-y-2 ${isDark ? 'border-slate-800' : 'border-[var(--cg-border)]'}`}>
-                      <div className={`text-[11px] flex items-center justify-between ${isDark ? 'text-slate-400' : 'text-[var(--cg-text-muted)]'}`}>
-                        <span>Custo/msg:</span>
-                        <span className={`cg-tabular font-bold ${isDark ? 'text-slate-200' : 'text-[var(--cg-text)]'}`}>
-                          {plan.pricePerCredit}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        data-testid={`kiwify-checkout-card-${plan.id}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedPlanId(plan.id);
-                          handleOpenKiwifyCheckout(plan);
-                        }}
-                        className="w-full inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600/15 border border-emerald-600/35 px-3 text-xs font-bold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600 hover:text-white transition"
-                      >
-                        <ExternalLink className="size-3.5" />
-                        Comprar na Kiwify
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Informações de Margem e Segurança */}
-            <div
-              className={`mt-6 rounded-2xl border p-4 text-xs space-y-2 ${
-                isDark
-                  ? 'border-slate-800 bg-[#111726]/60 text-slate-400'
-                  : 'border-[var(--cg-border)] bg-[var(--cg-surface)] text-[var(--cg-text-secondary)]'
-              }`}
+        /* BentoGrid Avançado de Planos: 4 cols desktop, 1 col mobile (Hero no topo), gap 16px, raio 24px, padding 24px, 6 tiles */
+        <div className="mt-6 space-y-4">
+          <BentoGrid data-testid="checkout-bento-grid" ariaLabel="Planos e recarga em BentoGrid">
+            {/* TILE 1 — HERO 2x2: Seletor interativo de plano + Checkout direto */}
+            <BentoTile
+              id="hero-plan"
+              variant="hero"
+              data-testid="checkout-hero-tile"
+              isHovered={hoveredPlanTile === 'hero-plan'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'hero-plan'}
+              onHoverChange={setHoveredPlanTile}
             >
-              <div className={`flex items-center gap-2 font-semibold ${isDark ? 'text-slate-300' : 'text-[var(--cg-text)]'}`}>
-                <ShieldCheck className="size-4 text-emerald-500" />
-                Créditos Sem Validade
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Zap className="size-5 text-[#2563EB] dark:text-[#38BDF8]" aria-hidden="true" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-[#09090B] dark:text-slate-200">
+                      Escolha & Ative seu Pacote
+                    </span>
+                  </div>
+                  {selectedPlan?.savingsPercent ? (
+                    <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-300">
+                      Economia de {selectedPlan.savingsPercent}
+                    </span>
+                  ) : null}
+                </div>
+
+                {/* Troca de plano direto dentro do Hero (a célula É a feature) */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Selecionar pacote de créditos">
+                  {plans.map((plan) => {
+                    const active = selectedPlan?.id === plan.id;
+                    const cleanPrice = sanitizePlanPriceLabel(plan.priceFormatted);
+                    return (
+                      <button
+                        key={plan.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        data-testid={`checkout-plan-card-${plan.id}`}
+                        onClick={() => {
+                          setSelectedPlanId(plan.id);
+                          triggerPlanChain(['hero-plan', 'projected', 'wpp-cap', 'vitrine-cap']);
+                        }}
+                        className={`flex flex-col items-start justify-between rounded-2xl border p-3 text-left transition-all duration-200 ${
+                          active
+                            ? 'border-[#09090B] bg-[#09090B] text-white dark:border-white dark:bg-white dark:text-[#09090B]'
+                            : 'border-[#CBD5E1] bg-white text-[#09090B] hover:border-[#09090B]/50 dark:border-white/15 dark:bg-[#18181B] dark:text-white'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="text-[11px] font-extrabold truncate">{plan.name}</span>
+                          {plan.popular ? (
+                            <span className={`text-[9px] font-black uppercase ${active ? 'text-emerald-300 dark:text-emerald-700' : 'text-[#2563EB]'}`}>
+                              Top
+                            </span>
+                          ) : null}
+                        </div>
+                        <span className="cg-tabular mt-1.5 text-lg font-black">{cleanPrice}</span>
+                        <span className={`cg-tabular text-[11px] font-bold ${active ? 'text-slate-200 dark:text-slate-700' : 'text-[#334155] dark:text-slate-300'}`}>
+                          +{plan.credits.toLocaleString('pt-BR')} cr · {plan.pricePerCredit}/cr
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedPlan ? (
+                  <div className="flex flex-wrap items-end justify-between gap-4 border-t border-[#E2E8F0] pt-4 dark:border-white/10">
+                    <div>
+                      <span className="block text-[11px] font-bold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                        Total único selecionado
+                      </span>
+                      <span className="cg-tabular text-4xl font-black tracking-tight text-[#09090B] dark:text-white">
+                        {sanitizePlanPriceLabel(selectedPlan.priceFormatted)}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <span className="block text-[11px] font-bold text-[#334155] dark:text-slate-300">
+                        Créditos liberados na hora
+                      </span>
+                      <span className="cg-tabular text-2xl font-black text-[#2563EB] dark:text-[#38BDF8]">
+                        +{selectedPlan.credits.toLocaleString('pt-BR')} cr
+                      </span>
+                    </div>
+                  </div>
+                ) : null}
               </div>
-              <p>
-                Os créditos adquiridos ficam na sua conta sem prazo de expiração — você consome apenas quando gera vitrines, edita com IA ou responde clientes no WhatsApp.
-              </p>
-            </div>
-          </div>
 
-          {/* Coluna 3: Resumo do Pedido & Pagamento */}
-          <div
-            className={`rounded-3xl border p-6 shadow-xl flex flex-col justify-between ${
-              isDark
-                ? 'border-slate-800 bg-[#111726]'
-                : 'border-[var(--cg-border)] bg-[var(--cg-surface)]'
-            }`}
-          >
-            <div>
-              <h2 className={`text-sm font-bold uppercase tracking-wider mb-4 ${isDark ? 'text-slate-400' : 'text-[var(--cg-text-muted)]'}`}>
-                Resumo da Compra
-              </h2>
+              <div className="mt-4 space-y-2.5">
+                {awaitingKiwifyPlan ? (
+                  <div
+                    data-testid="kiwify-awaiting-confirmation"
+                    className="rounded-xl border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+                  >
+                    Aguardando pagamento da Kiwify para {awaitingKiwifyPlan}...
+                  </div>
+                ) : null}
+                {confirmedCreditsDelta !== null ? (
+                  <div
+                    data-testid="kiwify-credits-confirmed"
+                    className="rounded-xl border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200"
+                  >
+                    +{confirmedCreditsDelta.toLocaleString('pt-BR')} créditos confirmados!
+                  </div>
+                ) : null}
+                <ActionButton
+                  variant="success"
+                  size={48}
+                  data-testid="kiwify-checkout-primary-btn"
+                  leftIcon={<ExternalLink className="size-4" />}
+                  onClick={() => handleOpenKiwifyCheckout(selectedPlan)}
+                  className="w-full rounded-2xl bg-[#10B981] font-black tracking-wide text-white hover:bg-[#059669]"
+                >
+                  PAGAR {sanitizePlanPriceLabel(selectedPlan?.priceFormatted || '').toUpperCase()} NA KIWIFY
+                </ActionButton>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600 dark:text-slate-300">
+                  <span>Compra avulsa sem assinatura oculta · Arrependimento em até 7 dias (CDC Art. 49)</span>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      data-testid="checkout-open-withdrawal-btn"
+                      onClick={() => {
+                        setLegalTab('withdrawal');
+                        setLegalOpen(true);
+                      }}
+                      className="font-bold text-[#2563EB] underline hover:text-[#1D4ED8] dark:text-[#38BDF8]"
+                    >
+                      Reembolso 7 dias
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="checkout-open-privacy-btn"
+                      onClick={() => {
+                        setLegalTab('privacy');
+                        setLegalOpen(true);
+                      }}
+                      className="font-bold text-[#2563EB] underline hover:text-[#1D4ED8] dark:text-[#38BDF8]"
+                    >
+                      Privacidade &amp; Termos
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </BentoTile>
 
-              {selectedPlan && (
-                <div className={`space-y-3 pb-4 border-b text-sm ${isDark ? 'border-slate-800' : 'border-[var(--cg-border)]'}`}>
-                  <div className={`flex justify-between ${isDark ? 'text-slate-300' : 'text-[var(--cg-text-secondary)]'}`}>
-                    <span>Pacote Selecionado:</span>
-                    <span className={`font-bold ${isDark ? 'text-white' : 'text-[var(--cg-text)]'}`}>
-                      {selectedPlan.name}
-                    </span>
-                  </div>
-                  <div className={`flex justify-between ${isDark ? 'text-slate-300' : 'text-[var(--cg-text-secondary)]'}`}>
-                    <span>Créditos a Adicionar:</span>
-                    <span className="cg-tabular font-bold text-[#0867E8] dark:text-[#38BDF8]">
-                      +{selectedPlan.credits.toLocaleString('pt-BR')}
-                    </span>
-                  </div>
-                  <div className={`flex justify-between ${isDark ? 'text-slate-300' : 'text-[var(--cg-text-secondary)]'}`}>
-                    <span>Novo Saldo Estimado:</span>
+            {/* TILE 2 — WIDE 2x1: Saldo Atual -> Saldo Projetado */}
+            <BentoTile
+              id="projected"
+              variant="wide"
+              data-testid="checkout-projected-tile"
+              isHovered={hoveredPlanTile === 'projected'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'projected'}
+              onHoverChange={setHoveredPlanTile}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                    Saldo Após Recarga
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-2">
                     <span
                       data-testid="checkout-projected-balance"
-                      className="cg-tabular font-bold text-emerald-600 dark:text-emerald-400"
+                      className="cg-tabular text-3xl font-black text-[#09090B] dark:text-white"
                     >
-                      {animatedProjectedBalance.toLocaleString('pt-BR')} créditos
+                      {animatedProjectedBalance.toLocaleString('pt-BR')} cr
                     </span>
-                  </div>
-                  <div
-                    className={`flex justify-between text-base font-black pt-2 border-t ${
-                      isDark ? 'text-white border-slate-800/80' : 'text-[var(--cg-text)] border-[var(--cg-border)]'
-                    }`}
-                  >
-                    <span>Total a Pagar:</span>
-                    <span className="cg-tabular text-emerald-600 dark:text-emerald-400">
-                      {sanitizePlanPriceLabel(selectedPlan.priceFormatted)}
+                    <span className="cg-tabular text-xs font-extrabold text-[#10B981]">
+                      (+{(selectedPlan?.credits || 0).toLocaleString('pt-BR')} cr)
                     </span>
                   </div>
                 </div>
-              )}
+                <BarChart3 className="size-5 shrink-0 text-[#2563EB] dark:text-[#38BDF8]" aria-hidden="true" />
+              </div>
 
-              <div
-                className={`mt-5 rounded-2xl border p-4 space-y-2 text-xs ${
-                  isDark
-                    ? 'border-emerald-500/30 bg-emerald-950/20 text-emerald-100'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                }`}
-              >
-                <div className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400">
-                  <CheckCircle2 className="size-4" />
-                  Pagamento Seguro via Kiwify
+              <div className="mt-4 space-y-1.5">
+                <div className="flex h-3 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                  <div
+                    className="h-full bg-[#09090B] transition-all duration-300 dark:bg-slate-400"
+                    style={{
+                      width: `${Math.min(100, Math.round((currentBalance / Math.max(1, projectedBalance)) * 100))}%`,
+                    }}
+                  />
+                  <div
+                    className="h-full bg-[#10B981] transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, Math.round(((selectedPlan?.credits || 0) / Math.max(1, projectedBalance)) * 100))}%`,
+                    }}
+                  />
                 </div>
-                <p className={`leading-relaxed ${isDark ? 'text-slate-300' : 'text-emerald-900'}`}>
-                  Ao confirmar abaixo, você será redirecionado com segurança para o checkout oficial da Kiwify (PIX instantâneo ou Cartão de Crédito).
+                <p className="cg-tabular text-[11px] font-bold text-[#334155] dark:text-slate-300">
+                  Atual ({currentBalance.toLocaleString('pt-BR')} cr) + Pacote selecionado
                 </p>
               </div>
-            </div>
+            </BentoTile>
 
-            {/* Ação Primária Kiwify */}
-            <div className={`mt-6 pt-4 border-t space-y-3 ${isDark ? 'border-slate-800' : 'border-[var(--cg-border)]'}`}>
-              {awaitingKiwifyPlan ? (
-                <div
-                  data-testid="kiwify-awaiting-confirmation"
-                  className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-200"
-                >
-                  Aguardando confirmação automática da Kiwify para <strong>{awaitingKiwifyPlan}</strong>... Assim que o pagamento aprovar, o saldo atualiza sozinho aqui.
+            {/* TILE 3 — STANDARD 1x1: Capacidade WhatsApp */}
+            <BentoTile
+              id="wpp-cap"
+              variant="standard"
+              data-testid="checkout-wpp-capacity-tile"
+              isHovered={hoveredPlanTile === 'wpp-cap'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'wpp-cap'}
+              onHoverChange={setHoveredPlanTile}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                  WhatsApp IA
+                </span>
+                <Sparkles className="size-4 text-[#10B981]" aria-hidden="true" />
+              </div>
+              <div className="my-2">
+                <span className="cg-tabular block text-3xl font-black text-[#09090B] dark:text-white">
+                  {((selectedPlan?.credits || 0) * 10).toLocaleString('pt-BR')}
+                </span>
+                <span className="text-xs font-bold text-[#334155] dark:text-slate-300">atendimentos reais</span>
+              </div>
+              <svg viewBox="0 0 120 24" className="h-6 w-full" aria-hidden="true">
+                <path
+                  d="M2 18 C 22 6, 40 20, 62 10 C 82 2, 100 16, 118 6"
+                  fill="none"
+                  stroke="#10B981"
+                  strokeWidth="2.5"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </BentoTile>
+
+            {/* TILE 4 — STANDARD 1x1: Capacidade Vitrines */}
+            <BentoTile
+              id="vitrine-cap"
+              variant="standard"
+              data-testid="checkout-vitrine-capacity-tile"
+              isHovered={hoveredPlanTile === 'vitrine-cap'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'vitrine-cap'}
+              onHoverChange={setHoveredPlanTile}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                  Vitrines & Telas
+                </span>
+                <CheckCircle2 className="size-4 text-[#2563EB]" aria-hidden="true" />
+              </div>
+              <div className="my-2">
+                <span className="cg-tabular block text-3xl font-black text-[#09090B] dark:text-white">
+                  {Math.max(1, Math.floor((selectedPlan?.credits || 0) / 8)).toLocaleString('pt-BR')}
+                </span>
+                <span className="text-xs font-bold text-[#334155] dark:text-slate-300">páginas / designs IA</span>
+              </div>
+              <div className="flex items-end gap-1.5 h-6" aria-hidden="true">
+                {[35, 55, 72, 92, 100].map((h, i) => (
+                  <span
+                    key={i}
+                    className="flex-1 rounded-sm bg-[#2563EB]/80 dark:bg-[#38BDF8]"
+                    style={{ height: `${h}%` }}
+                  />
+                ))}
+              </div>
+            </BentoTile>
+
+            {/* TILE 5 — WIDE 2x1: Resgate de Código de Convite / Recarga */}
+            <BentoTile
+              id="redeem-code"
+              variant="wide"
+              data-testid="checkout-redeem-tile"
+              isHovered={hoveredPlanTile === 'redeem-code'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'redeem-code'}
+              onHoverChange={setHoveredPlanTile}
+            >
+              {userId ? (
+                <RedeemCreditCodeCard
+                  userId={userId}
+                  compact
+                  onRedeemed={({ newBalance }) => {
+                    setCurrentBalance(newBalance);
+                    triggerPlanChain(['redeem-code', 'projected']);
+                  }}
+                />
+              ) : (
+                <p className="text-xs font-bold">Entre na conta para resgatar códigos.</p>
+              )}
+            </BentoTile>
+
+            {/* TILE 6 — WIDE 2x1: Garantia Sem Validade + Acesso Direto ao Extrato */}
+            <BentoTile
+              id="guarantee"
+              variant="wide"
+              interactive
+              data-testid="checkout-guarantee-tile"
+              isHovered={hoveredPlanTile === 'guarantee'}
+              hasAnyHovered={hoveredPlanTile !== null}
+              isPulsing={planPulsingId === 'guarantee'}
+              onHoverChange={setHoveredPlanTile}
+              onClick={() => setActiveSubTab('ledger')}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                    Sem Validade · Risco Zero
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="cg-tabular text-3xl font-black text-[#09090B] dark:text-white">0 cr</span>
+                    <span className="text-xs font-bold text-[#334155] dark:text-slate-300">
+                      em falhas ou estorno automático
+                    </span>
+                  </div>
                 </div>
-              ) : null}
-              {confirmedCreditsDelta !== null ? (
-                <div
-                  data-testid="kiwify-credits-confirmed"
-                  className="rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300"
-                >
-                  Pagamento confirmado! +{confirmedCreditsDelta.toLocaleString('pt-BR')} créditos adicionados à sua conta.
-                </div>
-              ) : null}
-              <ActionButton
-                variant="success"
-                size={48}
-                data-testid="kiwify-checkout-primary-btn"
-                leftIcon={<ExternalLink className="size-4" />}
-                onClick={() => handleOpenKiwifyCheckout(selectedPlan)}
-                className="w-full bg-[#10B981] hover:bg-[#059669] text-white font-black tracking-wide rounded-2xl shadow-lg shadow-emerald-600/20"
-              >
-                COMPRAR {sanitizePlanPriceLabel(selectedPlan?.priceFormatted || '').toUpperCase()} NA KIWIFY
-              </ActionButton>
-            </div>
-          </div>
-        </div>
+                <ShieldCheck className="size-6 shrink-0 text-[#10B981]" aria-hidden="true" />
+              </div>
+
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 dark:border-white/10">
+                <span className="text-xs font-bold text-[#09090B] dark:text-white">
+                  Créditos sem vencimento mensal
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#2563EB] dark:text-[#38BDF8]">
+                  Ver Extrato ({ledgerEntries.length}) →
+                </span>
+              </div>
+            </BentoTile>
+          </BentoGrid>
         </div>
         )}
       </div>
+      <LegalDocumentsModal open={legalOpen} initialTab={legalTab} onOpenChange={setLegalOpen} />
     </div>
   );
 }

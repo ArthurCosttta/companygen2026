@@ -31,15 +31,15 @@ test('agent-ops indexes repository incrementally and passes coherence lint on in
 });
 
 test('agent-ops triage & impact deliver compact ContextCapsule with real state and invariants', () => {
-  const cap = runAgentOps(['triage', '--domain', 'whatsapp', '--anchor', 'server/ai-sofia-local.mjs#loadCustomQuickReplies']);
+  const cap = runAgentOps(['triage', '--domain', 'whatsapp', '--anchor', 'server/whatsapp/core/index.mjs#loadCustomQuickReplies']);
   assert.equal(cap.domain, 'whatsapp');
-  assert.ok(cap.allowedEditSet.includes('server/ai-sofia-local.mjs'));
+  assert.ok(cap.allowedEditSet.includes('server/whatsapp/core/index.mjs'));
   assert.ok(cap.relevantStates['disk:whatsapp_flows.json']);
-  assert.ok(cap.relevantStates['disk:whatsapp_flows.json'].readers.includes('server/ai-sofia-local.mjs'));
-  assert.ok(cap.relevantStates['disk:whatsapp_flows.json'].writers.includes('server/ai-sofia-local.mjs'));
+  assert.ok(cap.relevantStates['disk:whatsapp_flows.json'].readers.includes('server/whatsapp/core/index.mjs'));
+  assert.ok(cap.relevantStates['disk:whatsapp_flows.json'].writers.includes('server/whatsapp/core/index.mjs'));
   assert.ok(cap.invariantsAtRisk.some((i) => i.id === 'INV-WPP-TRIGGER-READS-FLOWS'));
 
-  const imp = runAgentOps(['impact', '--target', 'server/ai-sofia-local.mjs#loadCustomQuickReplies']);
+  const imp = runAgentOps(['impact', '--target', 'server/whatsapp/core/index.mjs#loadCustomQuickReplies']);
   assert.equal(imp.ok, true);
   assert.ok(imp.symbolInfo && Array.isArray(imp.symbolInfo.range));
   assert.ok(imp.relatedTests.includes('tests/unit/onda6-whatsapp-pix.test.mjs'));
@@ -148,4 +148,15 @@ test('Cluster Factory shards ambitious mission into 100+ micro-clusters with Fil
   } finally {
     await rm(missionDir, { recursive: true, force: true });
   }
+});
+
+test('agent-ops route-task resolves .cg/context-router.yaml and validates all container _context.yaml packs', () => {
+  const routed = runAgentOps(['route-task', '--prompt', 'melhorar card de produto na vitrine e planilha xlsx']);
+  assert.equal(routed.ok, true);
+  assert.ok(routed.matchedTasks.some((m) => m.taskType === 'create_or_edit_storefront_section'));
+  assert.ok(routed.matchedTasks.some((m) => m.taskType === 'spreadsheets_xlsx_import_export'));
+  assert.ok(routed.primaryContexts.includes('src/components/views/storefront/_context.yaml'));
+  assert.ok(routed.primaryContexts.includes('shared/xlsx/_context.yaml'));
+  assert.ok(routed.sharedContracts.includes('shared/formula-ir/_context.yaml'));
+  assert.ok(routed.containerSummaries.length >= 2);
 });

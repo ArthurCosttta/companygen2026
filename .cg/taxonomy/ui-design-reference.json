@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "sourceReference": "src/components/views/storefront/EditorialStoreControlView.tsx",
-  "generatedAt": "2026-11-24T17:15:30.087Z",
+  "generatedAt": "2026-12-01T09:48:37.803Z",
   "tokens": {
     "canvasBg": "bg-[#F8FAFC]",
     "surfaceCard": "rounded-[14px] border border-[#E2E8F0] bg-white",
@@ -19,6 +19,7 @@
   },
   "referenceTestIds": [
     "dock-filter-toggle",
+    "dock-import-xlsx-btn",
     "dock-library-btn",
     "dock-new-product-btn",
     "dock-search-trigger",
@@ -32,13 +33,15 @@
     "editorial-empty-grid",
     "editorial-hero-cta",
     "editorial-hero-strip",
+    "editorial-logo-file-input",
+    "editorial-logo-upload-btn",
     "editorial-metric-cliques",
-    "editorial-metric-pedidos",
     "editorial-metric-visitas",
     "editorial-multipage-control-panel",
     "editorial-open-library-btn",
     "editorial-post-onboarding-suggestions",
     "editorial-product-grid",
+    "editorial-refresh-publish-btn",
     "editorial-simulate-order-btn",
     "editorial-store-status",
     "editorial-store-title",

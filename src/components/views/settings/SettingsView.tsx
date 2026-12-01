@@ -2,6 +2,7 @@ import * as React from 'react';
 import {
   AlertTriangle,
   ArchiveRestore,
+  Bell,
   Check,
   ChevronDown,
   Copy,
@@ -12,22 +13,28 @@ import {
   HelpCircle,
   KeyRound,
   LifeBuoy,
+  Lock,
   LogOut,
   MapPin,
   MessageSquare,
   Monitor,
+  Moon,
   RotateCcw,
   Save,
   Search,
   ShieldCheck,
   Sparkles,
   Store,
+  Sun,
   Truck,
   Upload,
   Wifi,
   WifiOff,
+  ImagePlus,
 } from 'lucide-react';
-import { ActionButton, HumanErrorCard, ModalContainer, SupportTicketModal, useToast } from '@/components/ui';
+import { ActionButton, BentoGrid, BentoTile, HumanErrorCard, ModalContainer, SupportTicketModal, useBentoPulseChain, useToast } from '@/components/ui';
+import { LegalDocumentsModal, type LegalTabId } from '@/components/legal/LegalDocumentsModal';
+import { toggleDocumentTheme, useDocumentDarkMode } from '@/utils/themeLogos';
 import { RedeemCreditCodeCard } from './RedeemCreditCodeCard';
 import { cn } from '@/lib/utils';
 import {
@@ -60,7 +67,9 @@ import {
   type OnboardingHelpTopic,
   type OnboardingWizardStep,
 } from '@/components/views/onboarding';
-import { copyTextToClipboard } from '@/components/views/storefront/storefront-utils';
+import { copyTextToClipboard, uploadStorefrontMediaDataUrl } from '@/components/views/storefront/storefront-utils';
+import { invalidateAndRecompileCg1 } from '@/hooks/useCgStorefrontCompiler';
+import { validateAndOptimizeImageFile } from '@/utils/imageOptimize';
 import {
   detectHardwareLowSpec,
   readLowSpecPreference,
@@ -201,6 +210,7 @@ export function SettingsView({
   ownerEmail,
   creditBalance,
   runtimeStatus,
+  onToggleDarkMode,
   onProfileUpdated,
   onStoreReset,
   onOpenCheckout,
@@ -212,9 +222,13 @@ export function SettingsView({
   onOpenHelp,
 }: SettingsViewProps) {
   const { showToast } = useToast();
+  const isDark = useDocumentDarkMode();
   const phaseInfo = useConnectionPhaseInfo(profile, runtimeStatus);
   const [supportModalOpen, setSupportModalOpen] = React.useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = React.useState<'store' | 'desktop' | 'credits' | 'backup'>('store');
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const [hoveredBentoId, setHoveredBentoId] = React.useState<string | null>(null);
+  const { pulsingId, triggerChain } = useBentoPulseChain();
 
   // Desktop Windows (.exe) prefs & Backup state
   const [minimizeToTray, setMinimizeToTray] = React.useState<boolean>(
@@ -267,6 +281,8 @@ export function SettingsView({
   );
   const [isSaving, setIsSaving] = React.useState(false);
   const [savedStoreNotice, setSavedStoreNotice] = React.useState(false);
+  const [uploadingLogo, setUploadingLogo] = React.useState(false);
+  const logoFileInputRef = React.useRef<HTMLInputElement | null>(null);
 
   // Sync form when profile updates externally (e.g., wizard or reset)
   React.useEffect(() => {
@@ -366,7 +382,7 @@ export function SettingsView({
       setTimeout(() => URL.revokeObjectURL(url), 1500);
       showToast({
         type: 'success',
-        message: 'Backup Completo (.zip) gerado com checksum SHA-256!',
+        message: 'Backup completo (.zip) gerado com sucesso!',
         durationMs: 3200,
       });
     } catch (err) {
@@ -401,12 +417,12 @@ export function SettingsView({
       );
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || `Falha ao restaurar snapshot (HTTP ${res.status}).`);
+        throw new Error(json?.error || 'Não foi possível restaurar o backup.');
       }
       if (json.profile) {
         onProfileUpdated({ revision: Number(json.revision || 1), profile: json.profile, provider: 'supabase' });
       }
-      showToast({ type: 'success', message: 'Snapshot restaurado com segurança!', durationMs: 3500 });
+      showToast({ type: 'success', message: 'Dados restaurados com segurança!', durationMs: 3500 });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Snapshot inválido ou corrompido.';
       setRestoreError(msg);
@@ -429,6 +445,38 @@ export function SettingsView({
 
   const [logoutModalOpen, setLogoutModalOpen] = React.useState(false);
   const logoutCancelRef = React.useRef<HTMLButtonElement | null>(null);
+  const [legalModalOpen, setLegalModalOpen] = React.useState(false);
+  const [legalTab, setLegalTab] = React.useState<LegalTabId>('privacy');
+  const [deleteAccountModalOpen, setDeleteAccountModalOpen] = React.useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = React.useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = React.useState(false);
+  const [isResettingAccount, setIsResettingAccount] = React.useState(false);
+
+  const handleResetAccount = async () => {
+    if (isResettingAccount) return;
+    if (!window.confirm('Resetar a conta vai apagar loja, catálogo, vitrine e onboarding para começar do zero, mantendo seu login. Continuar?')) {
+      return;
+    }
+    setIsResettingAccount(true);
+    try {
+      const res = await authenticatedFetch('/api/account/reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }, owner);
+      if (!res.ok) throw new Error('Falha ao resetar conta');
+      try {
+        localStorage.removeItem('cg_onboarding_draft_v1');
+        sessionStorage.removeItem('cg_signup_draft_v1');
+      } catch {}
+      showToast({ type: 'success', message: 'Conta resetada! Recarregando do zero...', durationMs: 2500 });
+      window.location.reload();
+    } catch {
+      showToast({ type: 'error', message: 'Não foi possível resetar a conta agora.', durationMs: 3500 });
+    } finally {
+      setIsResettingAccount(false);
+    }
+  };
 
   // TELA 31: Resetar Dados da Loja (Dupla Confirmação alertdialog + initialFocus="cancel")
   const [resetStep1Open, setResetStep1Open] = React.useState(false);
@@ -476,9 +524,58 @@ export function SettingsView({
   const hasDeliveryMethod = deliveryEnabled || pickupEnabled;
   const canSaveStore =
     isNameValid && isPhoneValid && pixCheck.valid && hasDeliveryMethod && !isSaving;
+  const readinessScore =
+    (isNameValid ? 25 : 0) +
+    (isPhoneValid ? 25 : 0) +
+    (pixKey.trim() && pixCheck.valid ? 25 : 0) +
+    ((profile.catalog?.products?.length || 0) > 0 || profile.publishedStore?.published ? 25 : 0);
 
-  async function handleSaveStore(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function handleLogoFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingLogo(true);
+    try {
+      const opt = await validateAndOptimizeImageFile(file);
+      let finalLogoUrl = opt.dataUrl;
+      if (owner && owner !== 'default') {
+        try {
+          const uploadedUrl = await uploadStorefrontMediaDataUrl({
+            ownerId: owner,
+            slotId: 'brand_logo',
+            dataUrl: opt.dataUrl,
+          });
+          if (uploadedUrl) finalLogoUrl = uploadedUrl;
+        } catch {
+          // Mantem DataURL otimizado se endpoint remoto falhar
+        }
+      }
+      const snap = await updateBusinessProfile(
+        (draft) => {
+          draft.brand = {
+            ...draft.brand,
+            logoUrl: finalLogoUrl,
+          };
+        },
+        undefined,
+        owner,
+      );
+      onProfileUpdated(snap);
+      await invalidateAndRecompileCg1(owner);
+      showToast({
+        type: 'success',
+        message: 'Logo da loja salva e sincronizada na vitrine!',
+        durationMs: 3200,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Nao foi possivel enviar a logo.';
+      showToast({ type: 'error', message: msg, durationMs: 4000 });
+    } finally {
+      setUploadingLogo(false);
+    }
+  }
+
+  async function saveStoreProfileData() {
     if (!canSaveStore) return;
     setIsSaving(true);
     try {
@@ -522,6 +619,7 @@ export function SettingsView({
 
       onProfileUpdated(snap);
       setSavedStoreNotice(true);
+      triggerChain(['hero-store', 'credits', 'whatsapp', 'backup']);
       showToast({
         type: 'success',
         message: 'Configurações salvas com sucesso!',
@@ -536,6 +634,11 @@ export function SettingsView({
     } finally {
       setIsSaving(false);
     }
+  }
+
+  async function handleSaveStore(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await saveStoreProfileData();
   }
 
   // Password Change (Security Modal)
@@ -695,7 +798,7 @@ export function SettingsView({
       setCopiedDiagnostic(true);
       showToast({
         type: 'success',
-        message: 'Diagnóstico técnico sanitizado copiado!',
+        message: 'Relatório de suporte copiado!',
         durationMs: 3000,
       });
     }
@@ -718,86 +821,532 @@ export function SettingsView({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeSettingsTab, isStoreDirty]);
 
+  const displayCreditsValue =
+    typeof creditBalance === 'number'
+      ? creditBalance
+      : typeof creditBalanceSnapshot === 'number'
+        ? creditBalanceSnapshot
+        : 0;
+
   return (
     <div
       data-testid="settings-view"
-      className="min-h-full w-full bg-[#F8FAFC] px-5 py-6 pb-24 text-[#09090B] dark:bg-[#090D16] dark:text-slate-100 sm:px-8 min-[769px]:pb-10"
+      className="min-h-full w-full bg-[#F8FAFC] px-5 py-6 pb-24 text-[#09090B] dark:bg-[#18181B] dark:text-white sm:px-8 min-[769px]:pb-10"
     >
-      <div className="mx-auto max-w-[1360px] space-y-5">
-      {/* FILA 14 — Barra Minimalista de Conta + Sair da Conta no topo */}
-      <section
-        aria-label="Conta conectada"
-        data-testid="settings-account-top-bar"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-[14px] border border-[#E2E8F0] dark:border-[#1E293B] bg-white dark:bg-[#111726] p-4"
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EFF6FF] dark:bg-blue-500/20 text-sm font-extrabold text-[#2563EB] dark:text-blue-300">
-            {(ownerEmail || profile.business?.name || 'CG').slice(0, 2).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-              {profile.business?.name?.trim() || 'Sua Conta CompanyGen'}
-            </p>
-            <p className="truncate text-xs text-slate-500 dark:text-[#94A3B8]">
-              {ownerEmail || 'Conta autenticada'}
-              {typeof creditBalance === 'number'
-                ? ` · ${creditBalance.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cr (${Math.floor(creditBalance * 10).toLocaleString('pt-BR')} msgs)`
-                : ''}
+      <div className="mx-auto max-w-[1360px] space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-serif text-[32px] font-extrabold leading-none tracking-[-0.03em] text-[#09090B] dark:text-white sm:text-[40px]">
+              Ajustes
+            </h1>
+            <p className="mt-1.5 text-sm font-semibold text-[#334155] dark:text-slate-300">
+              {ownerEmail || 'Conta conectada'} · Controle sua loja, créditos, tema e segurança em 1 toque.
             </p>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onOpenCheckout ? (
-            <button
-              type="button"
-              data-testid="settings-top-plans-btn"
-              onClick={onOpenCheckout}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 px-3 text-xs font-bold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-500/25 transition"
-            >
-              <Sparkles className="size-3.5" aria-hidden="true" />
-              <span>Planos & Créditos</span>
-            </button>
+          {isStoreDirty ? (
+            <span className="rounded-full border border-amber-400 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-200">
+              Alterações pendentes · Ctrl+S
+            </span>
           ) : null}
+        </header>
+
+        {/* BENTOGUIDE AVANÇADO: 4 colunas desktop, 1 col mobile (Hero no topo), gap 16px, raio 24px, padding 24px, 6 tiles */}
+        <BentoGrid data-testid="settings-bento-grid" ariaLabel="Ajustes em BentoGrid">
+          {/* TILE 1 — HERO 2x2: Identidade, Pix & Prontidão ao Vivo */}
+          <BentoTile
+            id="hero-store"
+            variant="hero"
+            data-testid="settings-bento-hero"
+            isHovered={hoveredBentoId === 'hero-store'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'hero-store'}
+            onHoverChange={setHoveredBentoId}
+          >
+            <div className="space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                    Identidade, WhatsApp & Pix
+                  </span>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="cg-tabular text-4xl font-black tracking-tight text-[#09090B] dark:text-white">
+                      {readinessScore}%
+                    </span>
+                    <span className="text-xs font-bold text-[#10B981]">pronta para vender</span>
+                  </div>
+                </div>
+                <svg viewBox="0 0 44 44" className="size-11 shrink-0 -rotate-90" aria-hidden="true">
+                  <circle cx="22" cy="22" r="18" fill="none" stroke="currentColor" strokeOpacity="0.14" strokeWidth="4.5" />
+                  <circle
+                    cx="22"
+                    cy="22"
+                    r="18"
+                    fill="none"
+                    stroke="#10B981"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={`${Math.round((readinessScore / 100) * 113.1)} 113.1`}
+                  />
+                </svg>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="space-y-1">
+                  <span className="block text-[11px] font-extrabold text-[#09090B] dark:text-slate-200">
+                    Nome da Loja *
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={80}
+                    data-testid="settings-bento-store-name"
+                    value={businessName}
+                    onChange={(e) => {
+                      setBusinessName(e.target.value);
+                      setSavedStoreNotice(false);
+                    }}
+                    className="min-h-[42px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#09090B] focus:border-[#09090B] focus:outline-none dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="block text-[11px] font-extrabold text-[#09090B] dark:text-slate-200">
+                    WhatsApp (DDD) *
+                  </span>
+                  <input
+                    type="tel"
+                    data-testid="settings-bento-whatsapp"
+                    value={phoneInput}
+                    onChange={(e) => setPhoneInput(formatBrazilPhoneDisplay(e.target.value))}
+                    className="min-h-[42px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#09090B] focus:border-[#09090B] focus:outline-none dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                  />
+                </label>
+
+                <label className="space-y-1 sm:col-span-2">
+                  <span className="block text-[11px] font-extrabold text-[#09090B] dark:text-slate-200">
+                    Chave Pix Oficial
+                  </span>
+                  <input
+                    type="text"
+                    data-testid="settings-bento-pix"
+                    value={pixKey}
+                    onChange={(e) => setPixKey(e.target.value)}
+                    placeholder="CPF, CNPJ, E-mail ou Celular"
+                    className="min-h-[42px] w-full rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-bold text-[#09090B] focus:border-[#09090B] focus:outline-none dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                  />
+                </label>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#CBD5E1] bg-white px-3 py-2.5 sm:col-span-2 dark:border-white/15 dark:bg-[#18181B]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    {profile.brand?.logoUrl ? (
+                      <img
+                        src={profile.brand.logoUrl}
+                        alt="Logo da loja"
+                        className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-contain bg-white p-0.5 dark:border-white/15 dark:bg-zinc-900"
+                      />
+                    ) : (
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-400 dark:border-white/20 dark:bg-zinc-900">
+                        <ImagePlus className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-extrabold text-[#09090B] dark:text-slate-200">
+                        Logotipo da Loja
+                      </p>
+                      <p className="truncate text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
+                        {profile.brand?.logoUrl ? 'Logo configurada no cabecalho da vitrine' : 'Suba PNG, JPG ou WEBP da sua marca'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={logoFileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp,image/*"
+                      className="hidden"
+                      data-testid="settings-logo-file-input"
+                      onChange={handleLogoFileChange}
+                    />
+                    <ActionButton
+                      variant="secondary"
+                      size={44}
+                      type="button"
+                      disabled={uploadingLogo}
+                      data-testid="settings-logo-upload-btn"
+                      onClick={() => logoFileInputRef.current?.click()}
+                    >
+                      <Upload className="mr-1.5 h-3.5 w-3.5" />
+                      {uploadingLogo ? 'Enviando...' : profile.brand?.logoUrl ? 'Trocar logo' : 'Subir logo'}
+                    </ActionButton>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-4 dark:border-white/10">
+              {onOpenExpressWizard ? (
+                <button
+                  type="button"
+                  data-testid="settings-bento-onboarding-btn"
+                  onClick={() => onOpenExpressWizard(1)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                >
+                  <Sparkles className="size-3.5 text-[#2563EB]" />
+                  <span>Assistente Guiado</span>
+                </button>
+              ) : <span />}
+
+              <ActionButton
+                type="button"
+                variant="primary"
+                size={44}
+                disabled={!canSaveStore}
+                isLoading={isSaving}
+                data-testid="settings-bento-save-btn"
+                leftIcon={<Save className="size-4" />}
+                onClick={() => void saveStoreProfileData()}
+              >
+                Salvar Identidade
+              </ActionButton>
+            </div>
+          </BentoTile>
+
+          {/* TILE 2 — WIDE 2x1: Créditos & Recarga Rápida */}
+          <BentoTile
+            id="credits"
+            variant="wide"
+            data-testid="settings-bento-credits"
+            isHovered={hoveredBentoId === 'credits'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'credits'}
+            onHoverChange={setHoveredBentoId}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                  Créditos IA Disponíveis
+                </span>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="cg-tabular text-3xl font-black text-[#09090B] dark:text-white">
+                    {displayCreditsValue.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} cr
+                  </span>
+                  <span className="cg-tabular text-xs font-bold text-[#334155] dark:text-slate-300">
+                    (~{Math.floor(displayCreditsValue * 10).toLocaleString('pt-BR')} msgs WPP)
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid="settings-top-plans-btn"
+                onClick={() => {
+                  if (onOpenCheckout) onOpenCheckout();
+                  else window.dispatchEvent(new CustomEvent('companygen:open-checkout'));
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#09090B] px-3.5 text-xs font-extrabold text-white transition hover:bg-[#18181B] dark:bg-white dark:text-[#09090B]"
+              >
+                <CreditCard className="size-3.5" aria-hidden="true" />
+                <span>Planos & Recarga</span>
+              </button>
+            </div>
+
+            <div className="mt-3">
+              <RedeemCreditCodeCard
+                userId={owner}
+                compact
+                onRedeemed={({ newBalance }) => {
+                  setCreditBalanceSnapshot(newBalance);
+                  triggerChain(['credits', 'hero-store']);
+                }}
+              />
+            </div>
+          </BentoTile>
+
+          {/* TILE 3 — STANDARD 1x1: Tema Claro / Escuro (1 toque) */}
+          <BentoTile
+            id="theme"
+            variant="standard"
+            interactive
+            data-testid="settings-bento-theme"
+            isHovered={hoveredBentoId === 'theme'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'theme'}
+            onHoverChange={setHoveredBentoId}
+            onClick={() => {
+              const next = toggleDocumentTheme();
+              onToggleDarkMode?.();
+              triggerChain(['theme', 'hero-store', 'performance']);
+              showToast({
+                type: 'success',
+                message: next ? 'Tema Escuro ativado.' : 'Tema Claro (branco sólido) ativado.',
+                durationMs: 2200,
+              });
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                Tema Visual
+              </span>
+              {isDark ? (
+                <Moon className="size-5 text-white" aria-hidden="true" />
+              ) : (
+                <Sun className="size-5 text-[#09090B]" aria-hidden="true" />
+              )}
+            </div>
+            <div className="my-2">
+              <span className="block text-2xl font-black text-[#09090B] dark:text-white">
+                {isDark ? 'Escuro' : 'Claro'}
+              </span>
+              <span className="text-[11px] font-bold text-[#334155] dark:text-slate-300">
+                1 toque para alternar
+              </span>
+            </div>
+            <div className="flex h-2.5 w-full overflow-hidden rounded-full border border-[#CBD5E1] dark:border-white/20" aria-hidden="true">
+              <span className="w-1/2 bg-white" />
+              <span className="w-1/2 bg-[#18181B]" />
+            </div>
+          </BentoTile>
+
+          {/* TILE 4 — STANDARD 1x1: Modo PC Leve (1 toque) */}
+          <BentoTile
+            id="performance"
+            variant="standard"
+            interactive
+            data-testid="settings-bento-performance"
+            isHovered={hoveredBentoId === 'performance'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'performance'}
+            onHoverChange={setHoveredBentoId}
+            onClick={() => {
+              const nextOrder: LowSpecPreference =
+                lowSpecPref === 'auto' ? 'on' : lowSpecPref === 'on' ? 'off' : 'auto';
+              setLowSpecPref(nextOrder);
+              const activeNow = setLowSpecPreference(nextOrder);
+              triggerChain(['performance', 'whatsapp']);
+              showToast({
+                type: 'success',
+                message: activeNow
+                  ? 'Modo PC Leve ativado!'
+                  : `Modo visual: ${nextOrder === 'auto' ? 'Automático' : 'Padrão completo'}.`,
+                durationMs: 2400,
+              });
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                Desempenho
+              </span>
+              <Monitor className="size-5 text-[#2563EB] dark:text-[#38BDF8]" aria-hidden="true" />
+            </div>
+            <div className="my-2">
+              <span className="block text-2xl font-black text-[#09090B] dark:text-white">
+                {lowSpecPref === 'on' ? 'PC Leve' : lowSpecPref === 'off' ? 'Completo' : isHardwareLowSpec ? 'Auto Leve' : 'Auto'}
+              </span>
+              <span className="text-[11px] font-bold text-[#334155] dark:text-slate-300">
+                1 toque para alternar
+              </span>
+            </div>
+            <div className="flex items-end gap-1 h-3" aria-hidden="true">
+              <span className="h-1.5 flex-1 rounded-sm bg-[#10B981]" />
+              <span className="h-2.5 flex-1 rounded-sm bg-[#10B981]" />
+              <span className={cn('h-3 flex-1 rounded-sm', lowSpecPref === 'on' ? 'bg-slate-300 dark:bg-white/15' : 'bg-[#2563EB]')} />
+            </div>
+          </BentoTile>
+
+          {/* TILE 5 — WIDE 2x1: WhatsApp & Alertas Sonoros */}
+          <BentoTile
+            id="whatsapp"
+            variant="wide"
+            data-testid="settings-bento-whatsapp"
+            isHovered={hoveredBentoId === 'whatsapp'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'whatsapp'}
+            onHoverChange={setHoveredBentoId}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                  Canal WhatsApp & Alarme
+                </span>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-2xl font-black text-[#09090B] dark:text-white">
+                    {phaseInfo.isLiveReady ? 'Online' : 'Pronto p/ QR'}
+                  </span>
+                  <span className="text-xs font-bold text-[#10B981]">
+                    {getMobileNotificationPermission() === 'granted' ? 'Alertas ativos' : 'Toque para ativar som'}
+                  </span>
+                </div>
+              </div>
+              <MessageSquare className="size-5 shrink-0 text-[#10B981]" aria-hidden="true" />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              {onOpenWhatsApp ? (
+                <button
+                  type="button"
+                  onClick={onOpenWhatsApp}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                >
+                  <Wifi className="size-3.5 text-[#10B981]" />
+                  <span>Abrir WhatsApp</span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                data-testid="settings-test-mobile-alarm-btn"
+                onClick={async () => {
+                  await requestMobileNotificationPermission();
+                  void playNotificationSound('PURCHASE_MESSAGE_ARRIVED');
+                  triggerChain(['whatsapp', 'hero-store']);
+                  showToast({ type: 'success', message: 'Alarme sonoro testado!' });
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <Bell className="size-3.5 text-[#2563EB]" />
+                <span>Testar Alarme</span>
+              </button>
+              {onOpenPreview ? (
+                <button
+                  type="button"
+                  onClick={onOpenPreview}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                >
+                  <Eye className="size-3.5" />
+                  <span>Ver Vitrine</span>
+                </button>
+              ) : null}
+            </div>
+          </BentoTile>
+
+          {/* TILE 6 — WIDE 2x1: Segurança, Backup (.zip) & Suporte */}
+          <BentoTile
+            id="backup"
+            variant="wide"
+            data-testid="settings-bento-backup"
+            isHovered={hoveredBentoId === 'backup'}
+            hasAnyHovered={hoveredBentoId !== null}
+            isPulsing={pulsingId === 'backup'}
+            onHoverChange={setHoveredBentoId}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#334155] dark:text-slate-300">
+                  Backup SHA-256 & Segurança
+                </span>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="text-2xl font-black text-[#09090B] dark:text-white">
+                    Protegida
+                  </span>
+                  <span className="text-xs font-bold text-[#334155] dark:text-slate-300">
+                    {lastBackupInfo ? `${lastBackupInfo.sizeBytes} B salvos` : 'Snapshot instantâneo'}
+                  </span>
+                </div>
+              </div>
+              <Lock className="size-5 shrink-0 text-[#09090B] dark:text-white" aria-hidden="true" />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="settings-export-backup-zip-btn"
+                disabled={exportingBackup}
+                onClick={() => {
+                  triggerChain(['backup', 'hero-store']);
+                  void handleExportZipBackup();
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <Download className="size-3.5 text-[#2563EB]" />
+                <span>{exportingBackup ? 'Gerando...' : 'Backup (.zip)'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPasswordModalOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <KeyRound className="size-3.5" />
+                <span>Senha</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-open-support-ticket-btn"
+                onClick={() => setSupportModalOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <LifeBuoy className="size-3.5 text-[#10B981]" />
+                <span>Suporte</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-top-logout-btn"
+                onClick={() => setLogoutModalOpen(true)}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 text-xs font-extrabold text-red-700 hover:bg-red-100 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-300"
+              >
+                <LogOut className="size-3.5" />
+                <span>Sair</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-open-privacy-btn"
+                onClick={() => {
+                  setLegalTab('privacy');
+                  setLegalModalOpen(true);
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 text-xs font-extrabold text-[#09090B] hover:bg-slate-50 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+              >
+                <ShieldCheck className="size-3.5 text-[#2563EB]" />
+                <span>Privacidade &amp; Termos</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-reset-account-btn"
+                disabled={isResettingAccount}
+                onClick={handleResetAccount}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-amber-300 bg-white px-3 text-xs font-extrabold text-amber-800 hover:bg-amber-50 disabled:opacity-60 dark:border-amber-500/40 dark:bg-[#18181B] dark:text-amber-300"
+              >
+                <RotateCcw className="size-3.5" />
+                <span>{isResettingAccount ? 'Resetando...' : 'Resetar Conta'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="settings-delete-account-btn"
+                onClick={() => {
+                  setDeleteConfirmText('');
+                  setDeleteAccountModalOpen(true);
+                }}
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-red-300 bg-white px-3 text-xs font-extrabold text-red-700 hover:bg-red-50 dark:border-red-500/40 dark:bg-[#18181B] dark:text-red-300"
+              >
+                <AlertTriangle className="size-3.5" />
+                <span>Excluir Conta</span>
+              </button>
+            </div>
+          </BentoTile>
+        </BentoGrid>
+
+        {/* Botão para expandir ajustes avançados completos (Entrega, Áreas, Restauração SHA-256, FAQ e Reset) */}
+        <div className="flex justify-center pt-1">
           <button
             type="button"
-            data-testid="settings-top-logout-btn"
-            onClick={() => setLogoutModalOpen(true)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-red-200 dark:border-red-500/40 bg-red-50 dark:bg-red-500/15 px-3.5 text-xs font-bold text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-500/25 transition"
+            data-testid="settings-advanced-toggle"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-4 text-xs font-extrabold text-[#09090B] shadow-2xs transition hover:bg-slate-50 dark:border-white/15 dark:bg-[#222226] dark:text-white dark:hover:bg-[#2A2A2F]"
           >
-            <LogOut className="size-3.5" aria-hidden="true" />
-            <span>Sair da Conta</span>
+            <ChevronDown className={cn('size-4 transition-transform', advancedOpen ? 'rotate-180' : '')} aria-hidden="true" />
+            <span>{advancedOpen ? 'Ocultar Edição Avançada (Entrega, Backup & FAQ)' : 'Abrir Edição Avançada (Entrega, Backup & FAQ)'}</span>
           </button>
         </div>
-      </section>
 
-      {/* Header + 4 Sub-abas limpas */}
-      <header className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
-              Ajustes da Loja
-            </h1>
-            <p className="mt-1 text-sm text-slate-600 dark:text-[#94A3B8]">
-              Gerencie dados comerciais, preferências do App Windows (.exe), créditos e backup.
-            </p>
-          </div>
-          {isStoreDirty && activeSettingsTab === 'store' && (
-            <span className="rounded-full border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-200">
-              Alterações pendentes · Ctrl+S para salvar
-            </span>
-          )}
-        </div>
-
+        {advancedOpen && (
+        <div className="space-y-6">
         <nav
           role="tablist"
-          aria-label="Seções de Ajustes"
-          className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#111726] p-1.5 sm:grid-cols-3"
+          aria-label="Seções de Ajustes Avançados"
+          className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#222226] p-1.5 sm:grid-cols-3"
         >
           {(
             [
-              { id: 'store' as const, label: '1. Dados da Loja & Pix', icon: Store },
-              { id: 'credits' as const, label: '2. Créditos & Telemetria', icon: CreditCard },
-              { id: 'backup' as const, label: '3. Segurança & Backup', icon: ArchiveRestore },
+              { id: 'store' as const, label: '1. Entrega, Horários & Pix', icon: Store },
+              { id: 'credits' as const, label: '2. Créditos & Planos', icon: CreditCard },
+              { id: 'backup' as const, label: '3. Restauração, FAQ & Reset', icon: ArchiveRestore },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -814,7 +1363,7 @@ export function SettingsView({
                   'flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold transition',
                   active
                     ? 'bg-[#2563EB] text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1E293B]',
+                    : 'text-[#09090B] dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/10',
                 )}
               >
                 <Icon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -823,12 +1372,6 @@ export function SettingsView({
             );
           })}
         </nav>
-      </header>
-
-      {/* Resgate de Códigos Especiais de Créditos (RC10 · máx. 3 por conta) */}
-      <div className="mx-auto max-w-2xl">
-        <RedeemCreditCodeCard userId={owner} compact />
-      </div>
 
       {/* ====================================================================
        * SUB-ABA 1: Dados da Loja, Entrega/Retirada & Chave Pix (max-w-2xl)
@@ -1270,7 +1813,7 @@ export function SettingsView({
               },
               {
                 id: 'email-low-credits',
-                label: 'Avisar por e-mail quando saldo cair abaixo de 15 créditos (cooldown 24h)',
+                label: 'Avisar por e-mail quando saldo cair abaixo de 15 créditos (no máximo 1 aviso por dia)',
                 checked: lowCreditEmailAlert,
                 onChange: setLowCreditEmailAlert,
               },
@@ -1386,7 +1929,7 @@ export function SettingsView({
           <div className="flex items-center gap-2.5 border-b border-slate-100 dark:border-[#1E293B] pb-4">
             <ArchiveRestore className="size-5 shrink-0 text-[#09090B] dark:text-[#F8FAFC]" aria-hidden="true" />
             <div>
-              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">Backup Completo dos Dados (.zip SHA-256) &amp; Restauração</h2>
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">Backup e Restauração dos Dados (.zip)</h2>
               <p className="text-xs text-slate-500 dark:text-[#94A3B8]">
                 Cópia de segurança interna (catálogo, respostas rápidas e configurações). Para baixar o site HTML estático pronto para hospedar, use &ldquo;Baixar Loja (.ZIP)&rdquo; em Minha Loja.
               </p>
@@ -1853,6 +2396,8 @@ export function SettingsView({
       </section>
       </div>
       )}
+      </div>
+      )}
 
       {/* ====================================================================
        * TELA 31 — Confirmação 1 de 2 (alertdialog + initialFocus="cancel")
@@ -2159,6 +2704,92 @@ export function SettingsView({
         userId={owner}
         storeName={profile.business?.name}
       />
+      <LegalDocumentsModal
+        open={legalModalOpen}
+        initialTab={legalTab}
+        onOpenChange={setLegalModalOpen}
+      />
+      <ModalContainer
+        open={deleteAccountModalOpen}
+        onOpenChange={setDeleteAccountModalOpen}
+        role="alertdialog"
+        maxWidth="md"
+        mobileHeight="auto"
+        preventCloseWhileSubmitting={isDeletingAccount}
+        title="Excluir Conta e Dados Definitivamente (LGPD)"
+        description="Esta ação remove sua conta, vitrine, catálogo e histórico local/nuvem de forma irreversível."
+        footer={
+          <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            <ActionButton
+              variant="secondary"
+              size={44}
+              disabled={isDeletingAccount}
+              onClick={() => setDeleteAccountModalOpen(false)}
+            >
+              Cancelar
+            </ActionButton>
+            <ActionButton
+              variant="danger"
+              size={44}
+              data-testid="confirm-delete-account-btn"
+              disabled={deleteConfirmText.trim().toUpperCase() !== 'EXCLUIR' || isDeletingAccount}
+              isLoading={isDeletingAccount}
+              loadingText="Excluindo..."
+              onClick={async () => {
+                setIsDeletingAccount(true);
+                try {
+                  const res = await authenticatedFetch(
+                    '/api/account/delete',
+                    {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ confirm: 'EXCLUIR' }),
+                    },
+                    owner,
+                  );
+                  if (!res.ok) throw new Error('Falha ao excluir conta');
+                  setDeleteAccountModalOpen(false);
+                  showToast({
+                    type: 'neutral',
+                    message: 'Conta e dados removidos definitivamente.',
+                    durationMs: 3500,
+                  });
+                  await handleConfirmLogout();
+                } catch {
+                  showToast({
+                    type: 'error',
+                    message: 'Não foi possível concluir a exclusão agora. Tente novamente.',
+                  });
+                } finally {
+                  setIsDeletingAccount(false);
+                }
+              }}
+            >
+              Confirmar Exclusão Permanente
+            </ActionButton>
+          </div>
+        }
+      >
+        <div className="space-y-3 text-xs text-slate-700 dark:text-slate-300">
+          <p>
+            Antes de prosseguir, você pode exportar uma cópia em <strong>Backup (.zip)</strong>. Registros fiscais obrigatórios por lei podem ser mantidos pelo prazo legal mínimo.
+          </p>
+          <div>
+            <label htmlFor="delete-account-confirm" className="mb-1 block font-bold text-slate-900 dark:text-white">
+              Digite <code>EXCLUIR</code> para confirmar:
+            </label>
+            <input
+              id="delete-account-confirm"
+              data-testid="delete-account-confirm-input"
+              type="text"
+              value={deleteConfirmText}
+              onChange={(e) => setDeleteConfirmText(e.target.value)}
+              placeholder="EXCLUIR"
+              className="min-h-[42px] w-full rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+            />
+          </div>
+        </div>
+      </ModalContainer>
       </div>
     </div>
   );

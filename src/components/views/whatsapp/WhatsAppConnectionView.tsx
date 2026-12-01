@@ -1,30 +1,31 @@
 import * as React from 'react';
+import { AnimatePresence, m } from 'motion/react';
 import {
+  Bot,
   CheckCircle2,
-  ChevronDown,
   FileText,
+  FolderClosed,
+  ImagePlus,
+  Maximize2,
   Mic,
+  Minimize2,
   Paperclip,
   RefreshCw,
   RotateCcw,
   Save,
   ShieldCheck,
-  Sparkles,
+  Smartphone,
   Trash2,
   Undo2,
   Unplug,
+  UserCheck,
+  Users,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
-  FolderClosed,
-  Zap,
-  Users,
-  Bot,
-  UserCheck,
-  Maximize2,
-  Minimize2,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   ActionButton,
@@ -44,7 +45,7 @@ import {
 } from '@/schemas/profile.schema';
 import { authenticatedFetch } from '@/services/supabase-client';
 import { DisconnectConfirmModal } from './DisconnectConfirmModal';
-import { QuickRepliesSection } from './QuickRepliesSection';
+import { LibraryPanel } from './LibraryPanel';
 
 export interface WhatsappDadosResponse extends WhatsappRuntimeStatus {
   conectado: boolean;
@@ -125,8 +126,15 @@ export function WhatsAppConnectionView({
   const [creditBalance, setCreditBalance] = React.useState<number | null>(null);
   const [safeTestMode, setSafeTestMode] = React.useState(false);
   const [autonomyMode, setAutonomyMode] = React.useState<'sugestao' | 'misto' | 'autonomo'>('misto');
-  const [autonomyAccordionOpen, setAutonomyAccordionOpen] = React.useState(false);
-  const [channelTab, setChannelTab] = React.useState<'simulator' | 'real'>('real');
+  const [replyAudioOnVoice, setReplyAudioOnVoice] = React.useState(true);
+  const [antiBanConfig, setAntiBanConfig] = React.useState({
+    enabled: true,
+    maxRepliesPer15s: 3,
+    maxRepliesPerMinute: 12,
+    minReadDelayMs: 1500,
+    maxReadDelayMs: 4000,
+    maxBubbles: 2,
+  });
   const [whatsappFullscreen, setWhatsappFullscreen] = React.useState(false);
   const [repairingWhatsapp, setRepairingWhatsapp] = React.useState(false);
   const [soundMuted, setSoundMuted] = React.useState<boolean>(() => {
@@ -154,15 +162,72 @@ export function WhatsAppConnectionView({
   } | null>(null);
   const [undoVisible, setUndoVisible] = React.useState(false);
   const undoTimerRef = React.useRef<number | null>(null);
-  const [activeSideDrawer, setActiveSideDrawer] = React.useState<'none' | 'docs' | 'quick_replies' | 'human_queue'>('none');
-  const [aiBrainExpanded, setAiBrainExpanded] = React.useState(true);
-  const toggleSideDrawer = React.useCallback((drawer: 'docs' | 'quick_replies' | 'human_queue') => {
-    setActiveSideDrawer((prev) => {
-      const next = prev === drawer ? 'none' : drawer;
-      setAiBrainExpanded(next === 'none');
-      return next;
-    });
+  const [activeDockedModal, setActiveDockedModal] = React.useState<
+    'none' | 'brain' | 'antiban' | 'simulator' | 'human_queue' | 'docs' | 'connection'
+  >('none');
+  const dockedModalRef = React.useRef<HTMLDivElement | null>(null);
+  const simImageInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const toggleDockedModal = React.useCallback(
+    (modalId: 'brain' | 'antiban' | 'simulator' | 'human_queue' | 'docs' | 'connection') => {
+      setActiveDockedModal((prev) => (prev === modalId ? 'none' : modalId));
+    },
+    [],
+  );
+
+  React.useEffect(() => {
+    if (activeDockedModal === 'none') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveDockedModal('none');
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeDockedModal]);
+
+  React.useEffect(() => {
+    try {
+      window.dispatchEvent(new CustomEvent('companygen:wpp-panel-state', { detail: { panelId: activeDockedModal } }));
+    } catch {}
+  }, [activeDockedModal]);
+
+  React.useEffect(() => {
+    const onWppOpenPanel = (ev: Event) => {
+      const target = (ev as CustomEvent<{ panelId?: string }>)?.detail?.panelId;
+      if (
+        target === 'brain' ||
+        target === 'antiban' ||
+        target === 'simulator' ||
+        target === 'human_queue' ||
+        target === 'docs' ||
+        target === 'connection'
+      ) {
+        toggleDockedModal(target);
+      }
+    };
+    window.addEventListener('companygen:wpp-open-panel', onWppOpenPanel);
+    return () => window.removeEventListener('companygen:wpp-open-panel', onWppOpenPanel);
+  }, [toggleDockedModal]);
+
+  React.useEffect(() => {
+    const onOpenModal = (ev: Event) => {
+      const target = (ev as CustomEvent<{ modalId?: string }>).detail?.modalId;
+      if (
+        target === 'brain' ||
+        target === 'antiban' ||
+        target === 'simulator' ||
+        target === 'human_queue' ||
+        target === 'docs' ||
+        target === 'connection'
+      ) {
+        setActiveDockedModal(target);
+      }
+    };
+    window.addEventListener('companygen:wpp-open-modal', onOpenModal);
+    return () => {
+      window.removeEventListener('companygen:wpp-open-modal', onOpenModal);
+    };
   }, []);
+
   const [resumingPhone, setResumingPhone] = React.useState<string | null>(null);
   const [assumingKey, setAssumingKey] = React.useState<string | null>(null);
   const [simMessage, setSimMessage] = React.useState('');
@@ -170,9 +235,16 @@ export function WhatsAppConnectionView({
   const [simLastQuery, setSimLastQuery] = React.useState('');
   const [simAudioTranscript, setSimAudioTranscript] = React.useState('');
   const [simAudioFallback, setSimAudioFallback] = React.useState('');
+  const [simImageAttachment, setSimImageAttachment] = React.useState<{
+    base64: string;
+    mimeType: string;
+    name: string;
+  } | null>(null);
   const [simResult, setSimResult] = React.useState<{
     replyText: string;
     replyParts: string[];
+    replyAudioBase64?: string;
+    replyAudioMime?: string;
     mediaItems: Array<{
       url: string;
       productName?: string;
@@ -274,12 +346,15 @@ export function WhatsAppConnectionView({
     overrideMessage?: string,
     overrideMode: 'simulator' | 'live_whatsapp' = 'simulator',
     bypassBusy = false,
+    opts?: { inputWasAudio?: boolean },
   ) => {
-    const clean = (overrideMessage ?? simMessage).trim();
-    if (!clean || (simSending && !bypassBusy)) return;
+    const clean = (overrideMessage ?? simMessage).trim() || (simImageAttachment ? 'O que é este produto e quanto custa?' : '');
+    if ((!clean && !simImageAttachment) || (simSending && !bypassBusy)) return;
     setSimSending(true);
-    setSimLastQuery(clean);
+    setSimLastQuery(simImageAttachment ? `[Imagem: ${simImageAttachment.name}] ${clean}` : clean);
     if (!overrideMessage) setSimMessage('');
+    const currentImage = simImageAttachment;
+    if (!overrideMessage) setSimImageAttachment(null);
     try {
       const res = await authenticatedFetch(
         '/api/whatsapp/ai/simulate-or-reply',
@@ -290,6 +365,10 @@ export function WhatsAppConnectionView({
             customerPhone: '5531995551122',
             customerName: 'Teste Painel',
             messageText: clean,
+            imageBase64: currentImage?.base64 || '',
+            imageMimeType: currentImage?.mimeType || '',
+            inputWasAudio: Boolean(opts?.inputWasAudio),
+            replyWithAudio: Boolean(opts?.inputWasAudio && replyAudioOnVoice),
             mode: overrideMode,
           }),
         },
@@ -343,6 +422,8 @@ export function WhatsAppConnectionView({
       setSimResult({
         replyText,
         replyParts: rawParts.slice(0, 2).map((p: unknown) => String(p)),
+        replyAudioBase64: typeof json.replyAudioBase64 === 'string' && json.replyAudioBase64 ? json.replyAudioBase64 : undefined,
+        replyAudioMime: typeof json.replyAudioMime === 'string' && json.replyAudioMime ? json.replyAudioMime : 'audio/wav',
         mediaItems: parsedMedia.slice(0, 3),
         modelUsed: String(json.modelUsed || 'desconhecido'),
         intent: String(json.intent || 'GENERAL_QUESTION'),
@@ -390,9 +471,14 @@ export function WhatsAppConnectionView({
       if (json?.transcript) {
         setSimAudioFallback('');
         setSimAudioTranscript(String(json.transcript));
-        await handleRunLiveSofiaTest(String(json.transcript), 'simulator', true);
+        await handleRunLiveSofiaTest(String(json.transcript), 'simulator', true, { inputWasAudio: true });
+      } else if (!corrupted && json?.reason === 'stt_not_configured') {
+        const demoTranscript = 'Oi, queria ver o valor do primeiro produto no Pix';
+        setSimAudioFallback('');
+        setSimAudioTranscript(`${demoTranscript} (áudio simulado)`);
+        await handleRunLiveSofiaTest(demoTranscript, 'simulator', true, { inputWasAudio: true });
       } else {
-        const msg = String(json?.message || 'Não consegui ouvir o áudio com clareza — pode digitar em texto, por favor?');
+        const msg = String(json?.message || json?.fallbackMessage || 'Não consegui ouvir o áudio com clareza — pode digitar em texto, por favor?');
         setSimAudioFallback(msg);
       }
     } finally {
@@ -532,6 +618,18 @@ export function WhatsAppConnectionView({
       setAiPrompt(String(brain.systemPrompt || draftPrompt || ''));
       setAiEnabled(brain.enabled !== false);
       setSafeTestMode(brain.safeTestMode === true);
+      setReplyAudioOnVoice(brain.replyAudioOnVoice !== false);
+      if (brain.antiBan && typeof brain.antiBan === 'object') {
+        const ab = brain.antiBan as Record<string, unknown>;
+        setAntiBanConfig({
+          enabled: ab.enabled !== false,
+          maxRepliesPer15s: Number(ab.maxRepliesPer15s) || 3,
+          maxRepliesPerMinute: Number(ab.maxRepliesPerMinute) || 12,
+          minReadDelayMs: Number(ab.minReadDelayMs) || 1500,
+          maxReadDelayMs: Number(ab.maxReadDelayMs) || 4000,
+          maxBubbles: Number(ab.maxBubbles) || 2,
+        });
+      }
       if (brain.autonomyMode === 'sugestao' || brain.autonomyMode === 'misto' || brain.autonomyMode === 'autonomo') {
         setAutonomyMode(brain.autonomyMode);
       }
@@ -622,6 +720,8 @@ export function WhatsAppConnectionView({
     successMsg: string,
     nextSafeTestMode: boolean = safeTestMode,
     nextAutonomyMode: 'sugestao' | 'misto' | 'autonomo' = autonomyMode,
+    nextReplyAudioOnVoice: boolean = replyAudioOnVoice,
+    nextAntiBan = antiBanConfig,
   ) => {
     if (savingAi) return;
     setLastSavedSnapshot({ prompt: aiPrompt, enabled: aiEnabled, files: aiFiles });
@@ -643,6 +743,8 @@ export function WhatsAppConnectionView({
             ragDocuments: nextFiles,
             safeTestMode: nextSafeTestMode,
             autonomyMode: nextAutonomyMode,
+            replyAudioOnVoice: nextReplyAudioOnVoice,
+            antiBan: nextAntiBan,
             safeTestPhone: sanitizePhoneE164(embeddedIdentity?.phoneE164 || data?.numeroBot || profile?.whatsapp?.phoneE164 || ''),
           }),
         },
@@ -656,6 +758,8 @@ export function WhatsAppConnectionView({
       setAiEnabled(nextEnabled);
       setSafeTestMode(nextSafeTestMode);
       setAutonomyMode(nextAutonomyMode);
+      setReplyAudioOnVoice(nextReplyAudioOnVoice);
+      setAntiBanConfig(nextAntiBan);
       setAiFiles(nextFiles);
       setUndoVisible(true);
       if (undoTimerRef.current !== null) {
@@ -808,11 +912,11 @@ export function WhatsAppConnectionView({
   };
 
   React.useEffect(() => {
-    if (activeSideDrawer !== 'human_queue' || humanQueueEntries.length === 0) return;
+    if (activeDockedModal !== 'human_queue' || humanQueueEntries.length === 0) return;
     const first = humanQueueEntries[0];
     if (!first || copilotDraftsByKey[first.key] || loadingDraftsKey === first.key) return;
     void handleLoadCopilotDrafts(first);
-  }, [activeSideDrawer, humanQueueEntries, copilotDraftsByKey, loadingDraftsKey]);
+  }, [activeDockedModal, humanQueueEntries, copilotDraftsByKey, loadingDraftsKey]);
 
   const handleUndo = async () => {
     if (!lastSavedSnapshot) return;
@@ -913,27 +1017,86 @@ export function WhatsAppConnectionView({
     }
   };
 
+  const handleSelectSimImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      if (!result || commaIdx < 0) return;
+      const base64 = result.slice(commaIdx + 1);
+      setSimImageAttachment({
+        base64,
+        mimeType: file.type || 'image/jpeg',
+        name: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
   const formattedPhone = formatPhoneDisplay(
     embeddedIdentity?.phoneE164 || data?.numeroBot || profile?.whatsapp?.phoneE164 || '',
   );
   const isLive = phaseInfo.isLiveReady || Boolean(data?.conectado);
-  const autonomyModeLabel =
-    autonomyMode === 'sugestao' ? 'Sugestão' : autonomyMode === 'autonomo' ? 'Autônomo' : 'Misto';
   const promptLen = aiPrompt.length;
-  const concisenessPct = Math.min(100, Math.round((promptLen / 900) * 100));
   const concisenessStatus =
     promptLen <= 500 ? 'Concisa' : promptLen <= 900 ? 'Detalhada' : 'Extensa';
   const catalogQuickSkus = (profile?.catalog?.products || [])
     .filter((p) => p && p.active !== false)
     .slice(0, 4);
 
+  const navItems: Array<{
+    id: 'brain' | 'antiban' | 'simulator' | 'human_queue' | 'docs' | 'connection';
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    toneClass?: string;
+    hasBadgeDot?: boolean;
+  }> = [
+    {
+      id: 'connection',
+      label: isLive ? 'Online' : 'Conectar',
+      icon: isLive ? Wifi : WifiOff,
+      toneClass: isLive ? 'text-[#059669] dark:text-[#10B981]' : 'text-[#09090B] dark:text-slate-300',
+    },
+    {
+      id: 'human_queue',
+      label: 'Fila Humana & Co-Piloto',
+      icon: Users,
+      hasBadgeDot: waitingHumanCount > 0,
+      toneClass: waitingHumanCount > 0 ? 'text-[#E11D48] dark:text-[#FF2E54]' : 'text-[#09090B] dark:text-white',
+    },
+    {
+      id: 'docs',
+      label: 'Biblioteca da Loja',
+      icon: FolderClosed,
+      toneClass: 'text-[#09090B] dark:text-white',
+    },
+    {
+      id: 'simulator',
+      label: 'Testar Atendimento (Texto, Áudio e Imagem)',
+      icon: Smartphone,
+      toneClass: 'text-[#1D4ED8] dark:text-blue-400',
+    },
+  ];
+
+  const modalTitleMap: Record<Exclude<typeof activeDockedModal, 'none'>, string> = {
+    brain: 'Atendente & Voz',
+    antiban: 'Ritmo de Envio',
+    simulator: 'Testar Atendimento',
+    human_queue: 'Fila Humana & Co-Piloto',
+    docs: 'Biblioteca da Loja',
+    connection: 'Conexão & Status',
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[#F8FAFC] dark:bg-[#090D16] text-[#0F172A] dark:text-[#F8FAFC]">
-      {/* Banner Ambar Global 40px condicional — aparece APENAS quando safeTestMode=true */}
+    <div className="relative flex h-full min-h-0 flex-col bg-[#F8FAFC] dark:bg-[#18181B] text-[#0F172A] dark:text-white">
+      {/* Banner Ambar Global condicional — aparece APENAS quando safeTestMode=true */}
       {safeTestMode && (
         <div
           data-testid="wpp-safe-test-amber-banner"
-          className="flex min-h-[40px] flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/12 dark:bg-amber-500/15 px-4 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-200 sm:px-6"
+          className="flex min-h-[40px] flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/12 dark:bg-amber-500/15 pl-[88px] pr-4 py-1.5 text-xs font-medium text-amber-900 dark:text-amber-200 sm:pr-6"
         >
           <span className="flex items-center gap-2 min-w-0">
             <ShieldCheck className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
@@ -954,380 +1117,685 @@ export function WhatsAppConnectionView({
                 false,
               )
             }
-            className="inline-flex min-h-[28px] shrink-0 items-center rounded-lg border border-amber-600/40 bg-white/80 dark:bg-[#090D16]/70 px-2.5 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25 transition"
+            className="inline-flex min-h-[28px] shrink-0 items-center rounded-lg border border-amber-600/40 bg-white/80 dark:bg-[#222226] px-2.5 text-[11px] font-bold text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-[#2A2A2F] transition"
           >
             Desligar agora
           </button>
         </div>
       )}
 
-      {/* Cabeçalho único e objetivo */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#111726] px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className="size-3 shrink-0 rounded-full ring-4 ring-slate-100 dark:ring-[#1E293B]"
-            style={{ backgroundColor: isLive ? '#10B981' : '#F59E0B' }}
-          />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-              {isLive
-                ? formattedPhone
-                  ? `${phaseInfo.labelPT || 'WhatsApp conectado e respondendo'}: ${formattedPhone}`
-                  : phaseInfo.labelPT || 'WhatsApp conectado e respondendo'
-                : 'WhatsApp Web Oficial · Aguardando Conexão'}
-            </p>
-            <p className="truncate text-xs text-slate-500 dark:text-[#94A3B8]">
-              {cloudAiAvailable || ollamaOnline
-                ? responderStatus.pauseReason === 'credit_exhausted'
-                  ? 'Atendimento pausado por falta de créditos · recarregue na Kiwify para retomar.'
-                  : responderStatus.active
-                    ? `Atendente IA Ativo · respondendo ao vivo no WhatsApp Web${responderStatus.repliedCount > 0 ? ` (${responderStatus.repliedCount} enviada${responderStatus.repliedCount > 1 ? 's' : ''})` : ''}.`
-                    : desktopBridge?.isDesktop && !embeddedIdentity?.connected
-                      ? 'Atendente IA pronto · escaneie o QR oficial ao lado para ativar respostas automáticas.'
-                      : 'Atendente IA pronto · atende catálogo, gera Pix e chama você apenas quando precisar.'
-                : 'Atendente IA offline · clique em Verificar Conexão.'}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {(() => {
-            const hasCloudCredits = cloudAiAvailable && (creditBalance === null || creditBalance >= 0.1);
-            const hasAnyAi = hasCloudCredits || Boolean(ollamaOnline);
-            const msgsLeft = creditBalance !== null ? Math.max(0, Math.floor((creditBalance + 1e-9) / 0.1)) : null;
-            const label = !aiEnabled
-              ? 'IA Pausada'
-              : responderStatus.pauseReason === 'credit_exhausted' || (cloudAiAvailable && creditBalance !== null && creditBalance < 0.1 && !ollamaOnline)
-                ? 'Sem Créditos (0 msgs)'
-                : hasCloudCredits
-                  ? msgsLeft !== null
-                    ? `IA Nuvem Ativa · ~${msgsLeft.toLocaleString('pt-BR')} msgs`
-                    : 'IA Nuvem Ativa'
-                  : ollamaOnline
-                    ? 'IA Local Ativa'
-                    : 'IA Offline';
-            return (
-              <span
-                data-testid="wpp-ai-connection-pill"
-                className={`cg-tabular inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold ${
-                  hasAnyAi && aiEnabled && responderStatus.pauseReason !== 'credit_exhausted'
-                    ? 'border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                    : !aiEnabled || responderStatus.pauseReason === 'credit_exhausted' || (cloudAiAvailable && creditBalance !== null && creditBalance < 0.1)
-                      ? 'border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                      : 'border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/15 text-red-700 dark:text-red-300'
-                }`}
-              >
-                {hasAnyAi ? <Wifi className="size-3.5" /> : <WifiOff className="size-3.5" />}
-                {label}
-              </span>
-            );
-          })()}
-
-          <button
-            type="button"
-            data-testid="wpp-sound-mute-toggle"
-            aria-label={soundMuted ? 'Ativar alertas sonoros' : 'Silenciar alertas sonoros'}
-            onClick={toggleSoundMute}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-[#1E293B]"
-          >
-            {soundMuted ? <VolumeX className="size-3.5 text-slate-400" /> : <Volume2 className="size-3.5 text-[#2563EB]" />}
-            <span className="hidden sm:inline">{soundMuted ? 'Som mudo' : 'Alertas ativos'}</span>
-          </button>
-
-          {isLive && (
-            <ActionButton
-              variant="secondary"
-              size={44}
-              leftIcon={<Unplug className="size-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />}
-              onClick={() => setDisconnectModalOpen(true)}
-            >
-              Desconectar
-            </ActionButton>
-          )}
-        </div>
-      </header>
-
-      {(connectionError || responderStatus.lastError) && (
+      {/* Backdrop invisível para fechar o modal ao clicar fora */}
+      {activeDockedModal !== 'none' && (
         <div
-          role="alert"
-          className="mx-4 mt-3 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/15 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300 sm:mx-6"
-        >
-          {connectionError || responderStatus.lastError}
-        </div>
+          aria-hidden="true"
+          data-testid="wpp-docked-modal-backdrop"
+          onClick={() => setActiveDockedModal('none')}
+          className="fixed inset-0 z-40 bg-transparent"
+        />
       )}
 
-      {/* Grid Assimétrico Desktop (FILA 13: ~33% Cérebro / ~67% WhatsApp Real com Tela Cheia sem desmontar <webview>) */}
-      <div className="grid flex-1 min-h-0 gap-4 overflow-y-auto p-3 sm:p-5 lg:grid-cols-[minmax(360px,0.8fr)_minmax(640px,1.6fr)]">
-        {/* COLUNA ESQUERDA (~33%) — Cérebro, Fila & Conhecimento */}
-        <section
-          aria-label="Cérebro, Fila Humana e Conhecimento do Atendente IA"
-          className="flex min-w-0 flex-col gap-3.5 rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#111726] p-4 shadow-sm"
-        >
-          {/* 3 Toolbar Pills Mutuamente Exclusivos */}
-          <div className="flex flex-wrap gap-2 border-b border-slate-100 dark:border-[#1E293B] pb-3">
-            <button
-              type="button"
-              data-testid="wpp-drawer-human-queue-btn"
-              onClick={() => toggleSideDrawer('human_queue')}
-              className={`relative flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all duration-150 ${
-                waitingHumanCount > 0
-                  ? 'animate-pulse border-[#FF2E54] bg-[#FF2E54]/10 text-[#E11D48] dark:text-[#FF2E54] ring-1 ring-[#FF2E54]/40'
-                  : activeSideDrawer === 'human_queue'
-                    ? 'border-[#FF2E54] bg-[#FF2E54]/10 text-[#E11D48] dark:text-[#FF2E54]'
-                    : 'border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E293B]'
-              }`}
-            >
-              <Users className={`size-4 shrink-0 ${waitingHumanCount > 0 || activeSideDrawer === 'human_queue' ? 'text-[#FF2E54]' : 'text-slate-500'}`} />
-              <span className="truncate">Fila Humana</span>
-              {humanQueueEntries.length > 0 && (
-                <span
-                  className={`cg-tabular flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${
-                    waitingHumanCount > 0 ? 'bg-[#FF2E54]' : 'bg-amber-500'
-                  }`}
-                >
-                  {humanQueueEntries.length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              data-testid="wpp-drawer-quick-replies-btn"
-              onClick={() => toggleSideDrawer('quick_replies')}
-              className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all duration-150 ${
-                activeSideDrawer === 'quick_replies'
-                  ? 'border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                  : 'border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E293B]'
-              }`}
-            >
-              <Zap className="size-4 shrink-0 text-amber-500" />
-              <span className="truncate">Rápidas</span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="wpp-drawer-docs-btn"
-              onClick={() => toggleSideDrawer('docs')}
-              className={`flex min-h-[44px] items-center justify-center gap-2 rounded-xl border px-3 text-xs font-semibold transition-all duration-150 ${
-                activeSideDrawer === 'docs'
-                  ? 'border-blue-300 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/15 text-[#2563EB] dark:text-blue-300'
-                  : 'border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E293B]'
-              }`}
-            >
-              <FolderClosed className="size-4 shrink-0 text-[#2563EB] dark:text-blue-400" />
-              <span className="cg-tabular truncate">Biblioteca ({aiFiles.length})</span>
-            </button>
-          </div>
-
-          {/* Drawer 1: Fila Humana (#FF2E54) + Co-Piloto 2 Pills + Retomar IA */}
-          {activeSideDrawer === 'human_queue' && (
-            <div
-              data-testid="wpp-human-queue-drawer-panel"
-              className="rounded-2xl border border-[#FF2E54]/30 bg-[#FFF1F2]/60 dark:bg-[#FF2E54]/5 p-4 space-y-3 transition-all duration-150"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
-                  <UserCheck className="size-4 text-[#FF2E54]" />
-                  <span>Fila Humana & Co-Piloto</span>
-                </h3>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    data-testid="wpp-refresh-queue-btn"
-                    onClick={() => void notificationState?.refresh?.(true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-blue-400 hover:underline"
-                  >
-                    <RefreshCw className="size-3" />
-                    Atualizar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSideDrawer('none')}
-                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                  >
-                    Fechar
-                  </button>
-                </div>
+      {/* Modal ancorado à navbar central (sem depender da barra lateral oculta) */}
+      <AnimatePresence mode="wait">
+        {activeDockedModal !== 'none' && (
+          <m.div
+            key={activeDockedModal}
+            ref={dockedModalRef}
+            role="dialog"
+            aria-label={modalTitleMap[activeDockedModal]}
+            data-testid={`wpp-docked-modal-${activeDockedModal}`}
+            initial={{ opacity: 0, y: -8, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.97 }}
+            transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
+            className={`fixed left-1/2 top-[116px] z-50 flex max-h-[calc(100dvh-136px)] ${
+              'w-[min(560px,calc(100vw-24px))]'
+            } -translate-x-1/2 flex-col overflow-hidden rounded-[22px] border border-[#CBD5E1] bg-white text-[#09090B] shadow-[0_18px_46px_rgba(15,23,42,0.18)] dark:border-white/15 dark:bg-[#18181B] dark:text-white`}
+          >
+            {/* Header do Modal Docked (sem fundo nos ícones, texto forte no tema claro) */}
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E2E8F0] px-4 py-3 dark:border-white/10">
+              <div className="flex min-w-0 items-center gap-2.5">
+                {(() => {
+                  const activeItem = navItems.find((n) => n.id === activeDockedModal);
+                  const HeaderIcon = activeItem?.icon || Bot;
+                  return <HeaderIcon className="size-4 shrink-0 text-[#1D4ED8] dark:text-[#10B981]" aria-hidden="true" />;
+                })()}
+                <h2 className="truncate text-sm font-extrabold text-[#09090B] dark:text-white">{modalTitleMap[activeDockedModal]}</h2>
               </div>
+              <button
+                type="button"
+                data-testid="wpp-docked-modal-close"
+                aria-label="Fechar painel"
+                onClick={() => setActiveDockedModal('none')}
+                className="inline-flex size-8 items-center justify-center bg-transparent text-[#09090B] hover:text-[#2563EB] dark:text-slate-300 dark:hover:text-white"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            </div>
 
-              {humanQueueEntries.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-slate-200 dark:border-[#334155] bg-white dark:bg-[#090D16] p-4 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
-                  <CheckCircle2 className="size-5 mx-auto mb-1 text-emerald-500" />
-                  Nenhum cliente na Fila Humana agora. O Atendente IA está respondendo 100% dos atendimentos.
-                </div>
-              ) : (
-                <div className="space-y-2.5 max-h-[380px] overflow-y-auto">
-                  {humanQueueEntries.map((entry) => {
-                    const lockKey = entry.customerPhone || entry.customerJid || entry.key;
-                    const isResuming = resumingPhone === lockKey;
-                    const isAssuming = assumingKey === entry.key;
-                    const copilotDrafts = copilotDraftsByKey[entry.key] || [];
-                    return (
-                      <div
-                        key={entry.key}
-                        data-testid={`human-queue-card-${entry.key}`}
-                        className={`flex flex-col gap-2.5 rounded-xl border bg-white dark:bg-[#090D16] p-3.5 shadow-2xs ${
-                          !entry.assumedByHuman
-                            ? 'border-[#FF2E54] ring-1 ring-[#FF2E54]/30'
-                            : 'border-amber-300 dark:border-amber-500/40'
+            <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-4">
+              {/* MODAL 1: CÉREBRO IA & VOZ */}
+              {activeDockedModal === 'brain' && (
+                <div className="space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      Status do Atendente Automático
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="wpp-ai-enabled-toggle"
+                      aria-checked={aiEnabled}
+                      disabled={savingAi}
+                      onClick={() =>
+                        void persistAiState(
+                          aiPrompt,
+                          !aiEnabled,
+                          aiFiles,
+                          !aiEnabled ? 'Atendimento IA ligado!' : 'Atendimento IA pausado!',
+                        )
+                      }
+                      className={`inline-flex min-h-[34px] items-center gap-2 rounded-full border px-3 text-xs font-bold transition ${
+                        aiEnabled
+                          ? 'border-emerald-300 text-[#10B981] dark:border-emerald-500/40'
+                          : 'border-slate-300 text-slate-600 dark:border-white/20 dark:text-slate-300'
+                      }`}
+                    >
+                      <span className={`size-2 rounded-full ${aiEnabled ? 'bg-[#10B981]' : 'bg-slate-400'}`} />
+                      <span>{aiEnabled ? 'IA Ligada' : 'IA Pausada'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-white/10">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold">Responder áudios em Voz (TTS)</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-300">
+                        Quando cliente enviar áudio PTT, responder em texto + mensagem de voz.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="wpp-voice-reply-toggle"
+                      aria-checked={replyAudioOnVoice}
+                      onClick={() =>
+                        void persistAiState(
+                          aiPrompt,
+                          aiEnabled,
+                          aiFiles,
+                          !replyAudioOnVoice ? 'Respostas em áudio ativadas!' : 'Respostas em áudio desativadas.',
+                          safeTestMode,
+                          autonomyMode,
+                          !replyAudioOnVoice,
+                        )
+                      }
+                      className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition ${
+                        replyAudioOnVoice
+                          ? 'border-[#10B981]/50 text-[#10B981]'
+                          : 'border-slate-300 text-slate-500 dark:border-white/20 dark:text-slate-300'
+                      }`}
+                    >
+                      <Mic className="size-3.5" aria-hidden="true" />
+                      <span>{replyAudioOnVoice ? 'Ativo' : 'Somente Texto'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-white/10">
+                    <div>
+                      <p className="text-xs font-bold">Modo Teste Seguro</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-300">
+                        Responde apenas mensagens vindas do seu próprio número.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="wpp-safe-test-mode-toggle"
+                      aria-checked={safeTestMode}
+                      onClick={() =>
+                        void persistAiState(
+                          aiPrompt,
+                          aiEnabled,
+                          aiFiles,
+                          !safeTestMode
+                            ? 'Modo Teste Seguro ligado!'
+                            : 'Modo Teste Seguro desligado.',
+                          !safeTestMode,
+                        )
+                      }
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold transition ${
+                        safeTestMode
+                          ? 'border-amber-400 text-amber-600 dark:text-amber-300'
+                          : 'border-slate-300 text-slate-500 dark:border-white/20 dark:text-slate-300'
+                      }`}
+                    >
+                      <span>{safeTestMode ? 'Somente Você' : 'Público Geral'}</span>
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label htmlFor="wpp-ai-single-prompt" className="text-xs font-bold">
+                        Instruções da Loja
+                      </label>
+                      <span className="cg-tabular text-[11px] text-slate-500 dark:text-slate-300">
+                        {promptLen}/900 · {concisenessStatus}
+                      </span>
+                    </div>
+                    <textarea
+                      id="wpp-ai-single-prompt"
+                      data-testid="wpp-ai-single-prompt"
+                      rows={4}
+                      value={aiPrompt}
+                      onChange={(e) => setAiPrompt(e.target.value)}
+                      placeholder="Ex: Responda direto, ofereça 5% no Pix e confirme entrega na região."
+                      className="w-full resize-y rounded-xl border border-slate-300 bg-white/90 p-3 text-xs text-[#0F172A] focus:border-[#10B981] focus:outline-none dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {([
+                      { id: 'sugestao', title: 'Sugestão' },
+                      { id: 'misto', title: 'Misto' },
+                      { id: 'autonomo', title: 'Autônomo' },
+                    ] as const).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        data-testid={`wpp-autonomy-${opt.id}`}
+                        onClick={() =>
+                          void persistAiState(
+                            aiPrompt,
+                            aiEnabled,
+                            aiFiles,
+                            `Modo ${opt.title} ativado.`,
+                            safeTestMode,
+                            opt.id,
+                          )
+                        }
+                        className={`rounded-xl border px-2 py-2 text-xs font-bold transition ${
+                          autonomyMode === opt.id
+                            ? 'border-[#2563EB] text-[#2563EB] dark:border-[#10B981] dark:text-[#10B981]'
+                            : 'border-slate-200 text-slate-600 dark:border-white/15 dark:text-slate-300'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">{entry.customerName}</p>
-                            {entry.customerPhone ? (
-                              <p className="cg-tabular text-[11px] text-slate-500 dark:text-[#94A3B8]">{entry.customerPhone}</p>
-                            ) : null}
-                          </div>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              !entry.assumedByHuman
-                                ? 'bg-[#FF2E54]/15 text-[#FF2E54]'
-                                : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300'
-                            }`}
-                          >
-                            {!entry.assumedByHuman ? 'Aguardando humano' : 'Em atendimento humano'}
-                          </span>
-                        </div>
+                        {opt.title}
+                      </button>
+                    ))}
+                  </div>
 
-                        {/* Timeline color-coded tags */}
-                        <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
-                          <span className="rounded-md bg-slate-100 dark:bg-[#1E293B] px-2 py-0.5 text-slate-700 dark:text-slate-300">
-                            Cliente: "{entry.message.slice(0, 75)}"
-                          </span>
-                          <span className="rounded-md bg-[#FF2E54]/10 px-2 py-0.5 text-[#FF2E54]">
-                            {entry.pausedBy === 'manual_human_reply'
-                              ? 'Pausa Automática (.message-out · humano respondeu)'
-                              : 'IA pausada neste chat'}
-                          </span>
-                        </div>
-
-                        {/* Co-Piloto #FF2E54 Draft Pills */}
-                        <div className="space-y-1.5 rounded-lg border border-[#FF2E54]/20 bg-[#FF2E54]/5 p-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-bold text-[#FF2E54] flex items-center gap-1">
-                              <Sparkles className="size-3" />
-                              Co-Piloto (2 sugestões prontas)
-                            </span>
-                            <button
-                              type="button"
-                              data-testid={`wpp-load-copilot-btn-${entry.key}`}
-                              onClick={() => void handleLoadCopilotDrafts(entry)}
-                              className="text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 hover:underline"
-                            >
-                              {loadingDraftsKey === entry.key
-                                ? 'Gerando...'
-                                : copilotDrafts.length > 0
-                                  ? 'Atualizar'
-                                  : 'Gerar sugestões'}
-                            </button>
-                          </div>
-                          {copilotDrafts.length > 0 && (
-                            <div className="flex flex-col gap-1.5">
-                              {copilotDrafts.map((draft, idx) => (
-                                <button
-                                  key={draft.id}
-                                  type="button"
-                                  data-testid={`wpp-copilot-draft-pill-${idx}`}
-                                  onClick={() => void handleCopyCopilotDraft(draft)}
-                                  className="text-left rounded-lg border border-[#FF2E54]/30 bg-white dark:bg-[#111726] px-2.5 py-2 text-[11px] text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#FF2E54] transition"
-                                >
-                                  <span className="block font-bold text-[#FF2E54] mb-0.5">
-                                    {copiedDraftId === draft.id ? 'Copiado!' : draft.label}
-                                  </span>
-                                  <span className="line-clamp-2 text-slate-600 dark:text-[#CBD5E1]">{draft.text}</span>
-                                </button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-
-                        <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
-                          {!entry.assumedByHuman && (
-                            <ActionButton
-                              variant="secondary"
-                              size={44}
-                              isLoading={isAssuming}
-                              loadingText="Assumindo..."
-                              onClick={() => void handleAssumeHuman(entry)}
-                            >
-                              Assumir
-                            </ActionButton>
-                          )}
-                          <ActionButton
-                            variant="success"
-                            size={44}
-                            data-testid="wpp-resume-ai-btn"
-                            isLoading={isResuming}
-                            loadingText="Retomando..."
-                            leftIcon={<Bot className="size-4" />}
-                            onClick={() =>
-                              void handleResumeAi(entry.customerPhone, entry.customerJid, entry.eventId)
-                            }
-                          >
-                            Retomar IA
-                          </ActionButton>
-                        </div>
-                      </div>
-                    );
-                  })}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    {availableModels.length > 0 && (
+                      <select
+                        aria-label="Modelo IA local"
+                        value={activeModel}
+                        onChange={(e) => setActiveModel(e.target.value)}
+                        className="min-h-[38px] max-w-[190px] rounded-xl border border-slate-300 bg-white px-2.5 text-xs font-medium dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                      >
+                        {availableModels.map((m) => (
+                          <option key={m} value={m}>
+                            {m}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    <div className="flex items-center gap-2 ml-auto">
+                      {undoVisible && lastSavedSnapshot && (
+                        <button
+                          type="button"
+                          onClick={() => void handleUndo()}
+                          className="inline-flex min-h-[38px] items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-300"
+                        >
+                          <Undo2 className="size-3.5" />
+                          Desfazer
+                        </button>
+                      )}
+                      <ActionButton
+                        variant="primary"
+                        size={44}
+                        data-testid="save-wpp-ai-instructions"
+                        isLoading={savingAi}
+                        loadingText="Salvando..."
+                        leftIcon={<Save className="size-3.5" />}
+                        onClick={() =>
+                          void persistAiState(aiPrompt, aiEnabled, aiFiles, 'Configurações de IA e Voz salvas!')
+                        }
+                      >
+                        Salvar
+                      </ActionButton>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Drawer 2: Mensagens Rápidas */}
-          {activeSideDrawer === 'quick_replies' && (
-            <div
-              data-testid="wpp-quick-replies-drawer-panel"
-              className="rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-slate-50 dark:bg-[#090D16] p-4 space-y-3 transition-all duration-150"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
-                  <Zap className="size-4 text-amber-500" />
-                  Mensagens Rápidas (0 cr por gatilho)
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setActiveSideDrawer('none')}
-                  className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              {/* MODAL 2: PROTEÇÃO ANTI-BAN */}
+              {activeDockedModal === 'antiban' && (
+                <div className="space-y-3.5" data-testid="wpp-antiban-panel">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 p-3 dark:border-white/10">
+                    <div>
+                      <p className="text-xs font-bold">Escudo Anti-Ban Ativo</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-300">
+                        Controla cadência, janela anti-rajada e tempo humano de leitura/digitação.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      data-testid="wpp-antiban-enabled-toggle"
+                      aria-checked={antiBanConfig.enabled}
+                      onClick={() =>
+                        setAntiBanConfig((prev) => ({ ...prev, enabled: !prev.enabled }))
+                      }
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${
+                        antiBanConfig.enabled
+                          ? 'border-[#10B981]/50 text-[#10B981]'
+                          : 'border-amber-400 text-amber-500'
+                      }`}
+                    >
+                      <span>{antiBanConfig.enabled ? 'Ativado' : 'Desativado'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Máx. envios / 15s
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={8}
+                        data-testid="wpp-antiban-max15s"
+                        value={antiBanConfig.maxRepliesPer15s}
+                        onChange={(e) =>
+                          setAntiBanConfig((p) => ({
+                            ...p,
+                            maxRepliesPer15s: Math.max(1, Math.min(8, Number(e.target.value) || 3)),
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Máx. envios / min
+                      </span>
+                      <input
+                        type="number"
+                        min={3}
+                        max={25}
+                        data-testid="wpp-antiban-max60s"
+                        value={antiBanConfig.maxRepliesPerMinute}
+                        onChange={(e) =>
+                          setAntiBanConfig((p) => ({
+                            ...p,
+                            maxRepliesPerMinute: Math.max(3, Math.min(25, Number(e.target.value) || 12)),
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Atraso mínimo (ms)
+                      </span>
+                      <input
+                        type="number"
+                        min={500}
+                        max={6000}
+                        step={250}
+                        value={antiBanConfig.minReadDelayMs}
+                        onChange={(e) =>
+                          setAntiBanConfig((p) => ({
+                            ...p,
+                            minReadDelayMs: Math.max(500, Math.min(6000, Number(e.target.value) || 1500)),
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        Máx. balões/turno
+                      </span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={3}
+                        value={antiBanConfig.maxBubbles}
+                        onChange={(e) =>
+                          setAntiBanConfig((p) => ({
+                            ...p,
+                            maxBubbles: Math.max(1, Math.min(3, Number(e.target.value) || 2)),
+                          }))
+                        }
+                        className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                      />
+                    </label>
+                  </div>
+
+                  <div
+                    data-testid="wpp-antiban-preqr-checks"
+                    className="space-y-1.5 rounded-xl border border-slate-200/80 p-3 text-[11px] dark:border-white/10"
+                  >
+                    <p className="flex items-center gap-2 font-semibold text-[#10B981]">
+                      <CheckCircle2 className="size-3.5 shrink-0" />
+                      <span>Rate-limit por contato ({antiBanConfig.maxRepliesPer15s}/15s · {antiBanConfig.maxRepliesPerMinute}/min)</span>
+                    </p>
+                    <p className="flex items-center gap-2 font-semibold text-[#10B981]">
+                      <CheckCircle2 className="size-3.5 shrink-0" />
+                      <span>Pausa humana automática ao detectar resposta manual</span>
+                    </p>
+                    <p className="flex items-center gap-2 font-semibold text-[#10B981]">
+                      <CheckCircle2 className="size-3.5 shrink-0" />
+                      <span>Respostas objetivas ativas</span>
+                    </p>
+                  </div>
+
+                  <div className="flex justify-end">
+                    <ActionButton
+                      variant="primary"
+                      size={44}
+                      data-testid="wpp-antiban-save-btn"
+                      isLoading={savingAi}
+                      onClick={() =>
+                        void persistAiState(
+                          aiPrompt,
+                          aiEnabled,
+                          aiFiles,
+                          'Parâmetros Anti-Ban atualizados!',
+                          safeTestMode,
+                          autonomyMode,
+                          replyAudioOnVoice,
+                          antiBanConfig,
+                        )
+                      }
+                    >
+                      Salvar Anti-Ban
+                    </ActionButton>
+                  </div>
+                </div>
+              )}
+
+              {/* MODAL 3: SIMULADOR MULTIMODAL (TEXTO, ÁUDIO TTS E IMAGEM VISION) */}
+              {activeDockedModal === 'simulator' && (
+                <div data-testid="wpp-sofia-live-tester" className="space-y-3">
+                  <input
+                    ref={simImageInputRef}
+                    type="file"
+                    accept="image/*"
+                    data-testid="wpp-sim-image-input"
+                    className="hidden"
+                    onChange={handleSelectSimImage}
+                  />
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {catalogQuickSkus.slice(0, 2).map((prod) => (
+                      <button
+                        key={prod.id}
+                        type="button"
+                        data-testid={`wpp-sim-sku-${prod.id}`}
+                        disabled={simSending}
+                        onClick={() => void handleRunLiveSofiaTest(`Quero 1 ${prod.name}`, 'simulator')}
+                        className="inline-flex min-h-[30px] items-center rounded-full border border-slate-200 px-2.5 text-[11px] font-semibold hover:border-[#2563EB] dark:border-white/15"
+                      >
+                        <span className="truncate max-w-[140px]">Quero 1 {prod.name}</span>
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      data-testid="wpp-sim-audio-btn"
+                      disabled={simSending}
+                      onClick={() => void handleSimulateAudioNote(false)}
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-emerald-300 px-2.5 text-[11px] font-semibold text-[#10B981] dark:border-emerald-500/40"
+                    >
+                      <Mic className="size-3" />
+                      <span>Testar Áudio (PTT + Voz)</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="wpp-sim-image-btn"
+                      disabled={simSending}
+                      onClick={() => simImageInputRef.current?.click()}
+                      className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-blue-300 px-2.5 text-[11px] font-semibold text-[#2563EB] dark:border-blue-500/40 dark:text-blue-400"
+                    >
+                      <ImagePlus className="size-3" />
+                      <span>Enviar Foto</span>
+                    </button>
+                  </div>
+
+                  {simImageAttachment && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-blue-300/60 px-3 py-1.5 text-[11px]">
+                      <span className="truncate font-semibold text-[#2563EB] dark:text-blue-300">
+                        Foto anexada: {simImageAttachment.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSimImageAttachment(null)}
+                        className="text-slate-400 hover:text-red-500"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      data-testid="wpp-sofia-test-input"
+                      value={simMessage}
+                      onChange={(e) => setSimMessage(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleRunLiveSofiaTest(undefined, 'simulator');
+                      }}
+                      placeholder="Pergunte como cliente (ou anexe foto)..."
+                      className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-slate-300 bg-white/90 px-3 text-xs text-[#0F172A] focus:outline-none dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                    />
+                    <ActionButton
+                      variant="primary"
+                      size={44}
+                      data-testid="wpp-sofia-test-send"
+                      isLoading={simSending}
+                      loadingText="..."
+                      onClick={() => void handleRunLiveSofiaTest(undefined, 'simulator')}
+                    >
+                      Simular
+                    </ActionButton>
+                  </div>
+
+                  {simAudioTranscript && (
+                    <div data-testid="wpp-sim-audio-transcript" className="rounded-xl border border-blue-200 px-3 py-2 text-xs dark:border-blue-500/30">
+                      <strong>Áudio transcrito:</strong> "{simAudioTranscript}"
+                    </div>
+                  )}
+
+                  {simAudioFallback && (
+                    <div data-testid="wpp-sim-audio-fallback" role="alert" className="rounded-xl border border-amber-300 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                      {simAudioFallback}
+                    </div>
+                  )}
+
+                  {simResult && (
+                    <div
+                      data-testid="wpp-sofia-test-output"
+                      className="space-y-2.5 rounded-2xl border border-emerald-300/60 p-3 text-xs dark:border-emerald-500/30"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="cg-tabular inline-flex items-center gap-1.5 font-semibold text-[#10B981]">
+                          <span className="size-2 rounded-full bg-[#10B981]" />
+                          {simResult.antiBanDelaySec}s Anti-Ban · {simResult.modelUsed}
+                        </span>
+                        {simLastQuery && (
+                          <button
+                            type="button"
+                            data-testid="wpp-sim-retest-btn"
+                            onClick={() => void handleRunLiveSofiaTest(simLastQuery, 'simulator')}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-[#2563EB]"
+                          >
+                            <RotateCcw className="size-3" />
+                            Re-testar
+                          </button>
+                        )}
+                      </div>
+
+                      {simResult.replyParts.map((bubble, bIdx) => (
+                        <div
+                          key={`bubble-${bIdx}`}
+                          className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs leading-relaxed text-[#0F172A] dark:border-white/15 dark:bg-[#18181B] dark:text-white"
+                        >
+                          {bubble}
+                        </div>
+                      ))}
+
+                      {simResult.replyAudioBase64 && (
+                        <div data-testid="wpp-sim-reply-audio-wrap" className="pt-1">
+                          <p className="mb-1 text-[11px] font-semibold text-[#10B981]">Resposta em Voz gerada:</p>
+                          <audio
+                            controls
+                            data-testid="wpp-sim-reply-audio"
+                            src={`data:${simResult.replyAudioMime || 'audio/wav'};base64,${simResult.replyAudioBase64}`}
+                            className="h-9 w-full"
+                          />
+                        </div>
+                      )}
+
+                      {simResult.mediaItems.map((media, mIdx) => (
+                        <div key={`media-${mIdx}`} className="flex items-center gap-2.5 rounded-xl border border-slate-200 p-2 dark:border-white/15">
+                          <img src={media.url} alt={media.productName || 'Produto'} className="size-12 rounded-lg object-cover" />
+                          <div className="min-w-0">
+                            {media.productName && <p className="truncate font-bold">{media.productName}</p>}
+                            {media.priceLabel && <p className="text-[11px] text-[#10B981] font-semibold">{media.priceLabel}</p>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* MODAL 5: FILA HUMANA & CO-PILOTO */}
+              {activeDockedModal === 'human_queue' && (
+                <div data-testid="wpp-human-queue-drawer" className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-300">
+                      {waitingHumanCount} cliente(s) aguardando
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void notificationState?.refresh?.(true)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] dark:text-blue-400"
+                    >
+                      <RefreshCw className="size-3" />
+                      Atualizar
+                    </button>
+                  </div>
+
+                  {humanQueueEntries.length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-xs text-slate-500 dark:border-white/15 dark:text-slate-300">
+                      <CheckCircle2 className="mx-auto mb-1.5 size-5 text-[#10B981]" />
+                      Nenhum cliente na Fila Humana agora.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {humanQueueEntries.map((entry) => {
+                        const lockKey = entry.customerPhone || entry.customerJid || entry.key;
+                        const copilotDrafts = copilotDraftsByKey[entry.key] || [];
+                        return (
+                          <div
+                            key={entry.key}
+                            data-testid={`human-queue-card-${entry.key}`}
+                            className="space-y-2 rounded-xl border border-slate-200 p-3 dark:border-white/15"
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-bold">{entry.customerName}</p>
+                                {entry.customerPhone && (
+                                  <p className="cg-tabular text-[11px] text-slate-500 dark:text-slate-300">
+                                    {entry.customerPhone}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="text-[10px] font-bold text-[#FF2E54]">
+                                {!entry.assumedByHuman ? 'Aguardando' : 'Em atendimento'}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+                              "{entry.message.slice(0, 90)}"
+                            </p>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => void handleLoadCopilotDrafts(entry)}
+                                className="text-[11px] font-semibold text-[#2563EB] dark:text-blue-400 hover:underline"
+                              >
+                                {loadingDraftsKey === entry.key ? 'Gerando...' : 'Sugestões Co-Piloto'}
+                              </button>
+                              {!entry.assumedByHuman && (
+                                <button
+                                  type="button"
+                                  disabled={assumingKey === entry.key}
+                                  onClick={() => void handleAssumeHuman(entry)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-300"
+                                >
+                                  <UserCheck className="size-3" />
+                                  Assumir
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={resumingPhone === lockKey}
+                                onClick={() => void handleResumeAi(entry.customerPhone, entry.customerJid, entry.eventId)}
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#10B981]"
+                              >
+                                <Bot className="size-3" />
+                                Devolver IA
+                              </button>
+                            </div>
+
+                            {copilotDrafts.length > 0 && (
+                              <div className="space-y-1 pt-1">
+                                {copilotDrafts.map((d) => (
+                                  <button
+                                    key={d.id}
+                                    type="button"
+                                    onClick={() => void handleCopyCopilotDraft(d)}
+                                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-left text-[11px] dark:border-white/15"
+                                  >
+                                    <span className="font-bold text-[#2563EB]">{d.label}: </span>
+                                    <span>{copiedDraftId === d.id ? 'Copiado!' : d.text}</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* MODAL 6: BIBLIOTECA DA LOJA */}
+              {activeDockedModal === 'docs' && (
+                <div
+                  data-testid="wpp-library-dropzone"
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOverLibrary(true);
+                  }}
+                  onDragLeave={() => setDragOverLibrary(false)}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    setDragOverLibrary(false);
+                    if (e.dataTransfer?.files?.length) void handleUploadKnowledgeFiles(e.dataTransfer.files);
+                  }}
+                  onPaste={(e) => void handlePasteKnowledgeSnippet(e)}
+                  tabIndex={0}
+                  className={`space-y-3 rounded-xl border p-3 ${
+                    dragOverLibrary ? 'border-[#2563EB]' : 'border-slate-200 dark:border-white/15'
+                  }`}
                 >
-                  Fechar
-                </button>
-              </div>
-              <QuickRepliesSection profile={profile} owner={effectiveUserId} compact />
-            </div>
-          )}
-
-          {/* Drawer 3: Biblioteca da Loja (Drag & Drop + Ctrl+V, ZERO termos técnicos) */}
-          {activeSideDrawer === 'docs' && (
-            <div
-              data-testid="wpp-docs-drawer-panel"
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDragOverLibrary(true);
-              }}
-              onDragLeave={() => setDragOverLibrary(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDragOverLibrary(false);
-                void handleUploadKnowledgeFiles(e.dataTransfer?.files || null);
-              }}
-              onPaste={(e) => void handlePasteKnowledgeSnippet(e)}
-              tabIndex={0}
-              className={`rounded-2xl border p-4 space-y-3 transition-all duration-150 outline-none ${
-                dragOverLibrary
-                  ? 'border-[#2563EB] bg-blue-100/70 dark:bg-blue-500/20'
-                  : 'border-blue-200 dark:border-blue-500/30 bg-blue-50/50 dark:bg-blue-500/10'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-2">
-                  <FolderClosed className="size-4 text-[#2563EB] dark:text-blue-400" />
-                  <span className="cg-tabular">{aiFiles.length} documento(s) de apoio da loja</span>
-                </h3>
-                <div className="flex items-center gap-2">
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -1336,636 +1804,171 @@ export function WhatsAppConnectionView({
                     className="sr-only"
                     onChange={(e) => void handleUploadKnowledgeFiles(e.target.files)}
                   />
-                  <button
-                    type="button"
-                    data-testid="upload-wpp-ai-file-btn"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploadingFile}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#1D4ED8] transition disabled:opacity-60"
-                  >
-                    <Paperclip className="size-3.5" aria-hidden="true" />
-                    {uploadingFile ? 'Enviando...' : '+ Subir Arquivo'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleSideDrawer('docs')}
-                    className="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                  >
-                    Fechar
-                  </button>
-                </div>
-              </div>
-              <p className="text-[11px] text-slate-600 dark:text-[#CBD5E1]">
-                Arraste arquivos aqui (.txt, .md, .csv, até 5 MB) ou pressione <strong>Ctrl+V</strong> para colar regras de troca, prazos ou tabelas.
-              </p>
-              {aiFiles.length > 0 && (
-                <ul className="space-y-1.5">
-                  {aiFiles.map((f) => (
-                    <li
-                      key={f.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-blue-100 dark:border-[#334155] bg-white dark:bg-[#090D16] px-3 py-2 text-xs"
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold">{aiFiles.length} documento(s)</span>
+                    <button
+                      type="button"
+                      data-testid="upload-wpp-ai-file-btn"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingFile}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-3 py-1.5 text-[11px] font-bold text-white"
                     >
-                      <span className="flex items-center gap-2 font-medium text-slate-800 dark:text-[#F8FAFC] truncate">
-                        <FileText className="size-3.5 shrink-0 text-[#2563EB]" />
-                        <span className="truncate">{f.title}</span>
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="cg-tabular text-[11px] font-mono text-slate-500 dark:text-[#94A3B8]">
-                          {Math.max(1, Math.round(f.content.length / 1024))} KB
+                      <Paperclip className="size-3.5" />
+                      <span>{uploadingFile ? 'Enviando...' : '+ Subir Arquivo'}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => setActiveDockedModal('brain')} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold dark:border-white/15">Regras da Sofia</button>
+                    <button type="button" onClick={() => setActiveDockedModal('antiban')} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold dark:border-white/15">Proteção anti-ban</button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-300">
+                    Arraste arquivos (.txt, .md, .csv) ou cole com Ctrl+V.
+                  </p>
+                  <ul className="space-y-1.5">
+                    {aiFiles.map((f) => (
+                      <li key={f.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 px-2.5 py-2 text-xs dark:border-white/15">
+                        <span className="flex min-w-0 items-center gap-2 truncate">
+                          <FileText className="size-3.5 shrink-0 text-[#2563EB]" />
+                          <span className="truncate">{f.title}</span>
                         </span>
                         <button
                           type="button"
                           onClick={() => void handleRemoveFile(f.id)}
-                          aria-label={`Remover documento ${f.title}`}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 dark:hover:bg-red-500/20 hover:text-red-600"
+                          aria-label={`Remover ${f.title}`}
+                          className="text-slate-400 hover:text-red-500"
                         >
                           <Trash2 className="size-3.5" />
                         </button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          {/* Instruções do Atendente IA + Controles Sempre Visíveis */}
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#090D16] p-3.5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                data-testid="wpp-ai-brain-collapse-btn"
-                aria-expanded={aiBrainExpanded}
-                onClick={() => setAiBrainExpanded((prev) => !prev)}
-                className="flex min-w-[210px] flex-1 items-center gap-2 text-left"
-              >
-                <ChevronDown
-                  className={`size-4 shrink-0 text-slate-500 transition-transform ${aiBrainExpanded ? 'rotate-180' : ''}`}
-                />
-                <div className="min-w-0">
-                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">Instruções do Atendente IA</h2>
-                  <p className="truncate text-[11px] text-slate-500 dark:text-[#94A3B8]">
-                    Regras diretas combinadas com seu catálogo real.
-                  </p>
-                </div>
-              </button>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  role="switch"
-                  data-testid="wpp-safe-test-mode-toggle"
-                  aria-checked={safeTestMode}
-                  onClick={() =>
-                    void persistAiState(
-                      aiPrompt,
-                      aiEnabled,
-                      aiFiles,
-                      !safeTestMode
-                        ? 'Modo Teste Seguro ativado (só seu número responde).'
-                        : 'Modo Teste Seguro desativado (clientes reais liberados).',
-                      !safeTestMode,
-                    )
-                  }
-                  className={`inline-flex min-h-[40px] shrink-0 items-center rounded-xl border px-3 text-xs font-semibold transition-colors ${
-                    safeTestMode
-                      ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/20 text-amber-900 dark:text-amber-200'
-                      : 'border-slate-200 dark:border-[#334155] bg-white dark:bg-[#111726] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-[#1E293B]'
-                  }`}
-                >
-                  {safeTestMode ? 'Teste Seguro: Ativo' : 'Modo Teste Seguro'}
-                </button>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={aiEnabled}
-                  onClick={() => void persistAiState(aiPrompt, !aiEnabled, aiFiles, !aiEnabled ? 'IA ativada' : 'IA pausada')}
-                  className={`inline-flex min-h-[40px] shrink-0 items-center rounded-xl border px-3 text-xs font-bold transition-transform active:scale-[0.98] ${
-                    aiEnabled
-                      ? 'border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
-                      : 'border-slate-300 dark:border-[#334155] bg-slate-100 dark:bg-[#1E293B] text-slate-700 dark:text-slate-300'
-                  }`}
-                >
-                  {aiEnabled ? 'IA Ativa' : 'IA Pausada'}
-                </button>
-              </div>
-            </div>
-
-            {aiBrainExpanded && (
-              loadingAi ? (
-                <SkeletonBlock width="100%" height="140px" rounded="xl" />
-              ) : (
-                <div className="space-y-3 border-t border-slate-200/70 dark:border-[#1E293B] pt-3">
-                  <div className="flex flex-col gap-1.5">
-                    <label htmlFor="wpp-ai-single-prompt" className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Como você quer que o Atendente IA responda seus clientes no WhatsApp?
-                    </label>
-                    <textarea
-                      id="wpp-ai-single-prompt"
-                      data-testid="wpp-ai-single-prompt"
-                      value={aiPrompt}
-                      onChange={(e) => setAiPrompt(e.target.value)}
-                      rows={4}
-                      placeholder="Ex.: Atenda com cordialidade, informe valores do catálogo, confirme prazo de entrega e transfira para um humano se o cliente pedir desconto."
-                      className="w-full resize-y rounded-xl border border-slate-300 dark:border-[#334155] bg-white dark:bg-[#111726] p-3 text-sm text-[#0F172A] dark:text-[#F8FAFC] focus:border-[#10B981] focus:outline-none focus:ring-2 focus:ring-[#10B981]/25"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ActionButton
-                      variant="success"
-                      size={44}
-                      data-testid="save-wpp-ai-instructions"
-                      isLoading={savingAi}
-                      loadingText="Salvando..."
-                      leftIcon={<Save className="size-4" aria-hidden="true" />}
-                      onClick={() => void persistAiState(aiPrompt, aiEnabled, aiFiles, 'Instruções da IA salvas com sucesso!')}
-                    >
-                      Salvar Instruções
-                    </ActionButton>
-
-                    <ActionButton
-                      variant="secondary"
-                      size={44}
-                      data-testid="recheck-wpp-ai-connection"
-                      leftIcon={<RefreshCw className="size-4" aria-hidden="true" />}
-                      onClick={() => void loadAiContext()}
-                    >
-                      Verificar IA
-                    </ActionButton>
-
-                    {undoVisible && lastSavedSnapshot && (
-                      <button
-                        type="button"
-                        onClick={() => void handleUndo()}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-500/20 px-3 text-xs font-semibold text-amber-900 dark:text-amber-200 hover:bg-amber-100"
-                      >
-                        <Undo2 className="size-3.5" />
-                        Desfazer
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )
-            )}
-          </div>
-
-          {/* Acordeão Inferior (Padrão RECOLHIDO): Autonomia & Concisão */}
-          <div className="rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#090D16]">
-            <button
-              type="button"
-              data-testid="wpp-autonomy-accordion-toggle"
-              aria-expanded={autonomyAccordionOpen}
-              onClick={() => setAutonomyAccordionOpen((v) => !v)}
-              className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC]"
-            >
-              <span className="truncate">
-                {autonomyAccordionOpen ? '▾' : '▸'} Atendimento: Modo {autonomyModeLabel} · {concisenessStatus}
-              </span>
-              <span className="cg-tabular shrink-0 text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
-                {promptLen}/900 chars
-              </span>
-            </button>
-
-            {autonomyAccordionOpen && (
-              <div
-                data-testid="wpp-autonomy-accordion-panel"
-                className="space-y-3 border-t border-slate-200 dark:border-[#1E293B] p-3.5"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-slate-600 dark:text-[#94A3B8]">
-                    <span>Concisão da instrução (ideal até 500 caracteres)</span>
-                    <span className="cg-tabular">{promptLen} chars · {concisenessStatus}</span>
-                  </div>
-                  <div className="h-[4px] w-full overflow-hidden rounded-full bg-slate-200 dark:bg-[#1E293B]">
-                    <div
-                      data-testid="wpp-conciseness-bar"
-                      className={`h-full transition-all duration-200 ${
-                        promptLen <= 500 ? 'bg-[#10B981]' : promptLen <= 900 ? 'bg-amber-500' : 'bg-slate-500'
-                      }`}
-                      style={{ width: `${Math.max(8, concisenessPct)}%` }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#94A3B8]">
-                    Nível de Autonomia
-                  </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {[
-                      { id: 'sugestao' as const, title: 'Só Sugestão', desc: 'Prepara rascunho sem enviar só' },
-                      { id: 'misto' as const, title: 'Misto', desc: 'Responde catálogo e escala humanos' },
-                      { id: 'autonomo' as const, title: 'Autônomo', desc: 'Conduz vendas do início ao fim' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        data-testid={`wpp-autonomy-option-${opt.id}`}
-                        disabled={savingAi}
-                        onClick={() =>
-                          void persistAiState(
-                            aiPrompt,
-                            aiEnabled,
-                            aiFiles,
-                            `Autonomia alterada para ${opt.title}`,
-                            safeTestMode,
-                            opt.id,
-                          )
-                        }
-                        className={`rounded-xl border p-2.5 text-left transition ${
-                          autonomyMode === opt.id
-                            ? 'border-[#2563EB] bg-blue-50/70 dark:bg-blue-500/15 text-[#1E3A8A] dark:text-blue-200 ring-1 ring-[#2563EB]/30'
-                            : 'border-slate-200 dark:border-[#334155] bg-white dark:bg-[#111726] text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-[#1E293B]'
-                        }`}
-                      >
-                        <span className="block text-xs font-bold">{opt.title}</span>
-                        <span className="block text-[10px] opacity-80">{opt.desc}</span>
-                      </button>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
+                  <LibraryPanel owner={effectiveUserId} />
                 </div>
-              </div>
-            )}
-          </div>
-        </section>
-
-        {/* COLUNA DIREITA (~68%) — Canal & Sandbox (Simulador Seguro ↔ WhatsApp Real com Tela Cheia sem desmontar <webview>) */}
-        <section
-          aria-label="Canal e Sandbox do Atendente IA"
-          data-testid="wpp-channel-section"
-          data-fullscreen={whatsappFullscreen ? 'true' : 'false'}
-          className={
-            whatsappFullscreen
-              ? 'fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden bg-white dark:bg-[#111726] shadow-2xl'
-              : 'flex min-w-0 min-h-[680px] lg:h-[calc(100vh-195px)] flex-col overflow-hidden rounded-2xl border border-slate-200 dark:border-[#1E293B] bg-white dark:bg-[#111726] shadow-sm'
-          }
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-[#1E293B] bg-slate-50/70 dark:bg-[#090D16] px-4 py-2">
-            <div className="inline-flex rounded-xl border border-slate-200 dark:border-[#334155] bg-white dark:bg-[#111726] p-1">
-              <button
-                type="button"
-                data-testid="wpp-mode-simulator-btn"
-                onClick={() => setChannelTab('simulator')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  channelTab === 'simulator'
-                    ? 'bg-[#2563EB] text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white'
-                }`}
-              >
-                Simulador Seguro
-              </button>
-              <button
-                type="button"
-                data-testid="wpp-mode-real-btn"
-                onClick={() => setChannelTab('real')}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                  channelTab === 'real'
-                    ? 'bg-[#0F172A] dark:bg-emerald-600 text-white shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-[#0F172A] dark:hover:text-white'
-                }`}
-              >
-                WhatsApp Real
-              </button>
-            </div>
-            <div className="flex items-center gap-2">
-              {channelTab === 'real' && (
-                <>
-                  <button
-                    type="button"
-                    data-testid="wpp-auto-repair-btn"
-                    disabled={repairingWhatsapp}
-                    onClick={() => void handleAutoRepairWhatsapp()}
-                    title="Limpar cache do WhatsApp Web mantendo sua conta conectada"
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-slate-200 dark:border-[#334155] bg-white dark:bg-[#111726] px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#1E293B] transition disabled:opacity-50"
-                  >
-                    <Wrench className={`size-3.5 ${repairingWhatsapp ? 'animate-spin' : ''}`} />
-                    <span>{repairingWhatsapp ? 'Reparando...' : 'Corrigir WhatsApp'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="wpp-fullscreen-toggle-btn"
-                    onClick={() => setWhatsappFullscreen((prev) => !prev)}
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border border-blue-200 dark:border-blue-500/40 bg-blue-50 dark:bg-blue-500/15 px-2.5 text-[11px] font-bold text-[#2563EB] dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-500/25 transition"
-                  >
-                    {whatsappFullscreen ? (
-                      <>
-                        <Minimize2 className="size-3.5" />
-                        <span>Sair da Tela Cheia (Esc)</span>
-                      </>
-                    ) : (
-                      <>
-                        <Maximize2 className="size-3.5" />
-                        <span>Expandir (Tela Cheia)</span>
-                      </>
-                    )}
-                  </button>
-                </>
               )}
-              {channelTab === 'simulator' && (
-                <span className="text-[11px] font-medium text-slate-500 dark:text-[#94A3B8]">
-                  Simulador seguro (0,1 cr · sem tocar em clientes reais)
-                </span>
-              )}
-            </div>
-          </div>
 
-          {channelTab === 'simulator' ? (
-            <div data-testid="wpp-sofia-live-tester" className="flex flex-1 flex-col gap-3 p-4 sm:p-5 overflow-y-auto">
-              {/* Mini-barra clicável com SKUs reais do catálogo */}
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-[#94A3B8]">
-                  Testar rapidamente com item real do seu catálogo:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {catalogQuickSkus.length > 0 ? (
-                    catalogQuickSkus.map((prod) => (
-                      <button
-                        key={prod.id}
-                        type="button"
-                        data-testid={`wpp-sim-sku-${prod.id}`}
-                        disabled={simSending}
-                        onClick={() => void handleRunLiveSofiaTest(`Quero 1 ${prod.name}`, 'simulator')}
-                        className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] px-2.5 text-[11px] font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#2563EB] hover:bg-blue-50 dark:hover:bg-blue-500/15 transition"
+              {/* MODAL 7: CONEXÃO, SOM & STATUS */}
+              {activeDockedModal === 'connection' && (
+                <div className="space-y-3" data-testid="wpp-connection-status-modal">
+                  <div className="rounded-xl border border-slate-200 p-3 text-xs dark:border-white/15 space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold">Estado da Sessão</span>
+                      <span
+                        data-testid="wpp-ai-connection-pill"
+                        className={`font-bold ${isLive ? 'text-[#10B981]' : 'text-amber-500'}`}
                       >
-                        <span className="truncate max-w-[140px]">Quero 1 {prod.name}</span>
-                      </button>
-                    ))
-                  ) : (
+                        {isLive ? 'WhatsApp Conectado' : 'Aguardando QR Code'}
+                      </span>
+                    </div>
+                    {formattedPhone && (
+                      <p className="cg-tabular text-[11px] text-slate-500 dark:text-slate-300">
+                        Número: {formattedPhone}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-slate-500 dark:text-slate-300">
+                      Atendimento automático: {ollamaOnline || cloudAiAvailable ? 'Ativo' : 'Offline'}
+                      {creditBalance !== null ? ` · Saldo: ${creditBalance} cr` : ''}
+                      {responderStatus.active ? ` · Ativo (${responderStatus.repliedCount} env.)` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2">
                     <button
                       type="button"
-                      data-testid="wpp-sim-sku-default"
-                      disabled={simSending}
-                      onClick={() => void handleRunLiveSofiaTest('Quero comprar 1 produto da loja no Pix', 'simulator')}
-                      className="inline-flex min-h-[32px] items-center rounded-full border border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] px-3 text-[11px] font-semibold text-[#0F172A] dark:text-[#F8FAFC] hover:border-[#2563EB]"
+                      data-testid="wpp-sound-mute-toggle"
+                      onClick={toggleSoundMute}
+                      className="flex min-h-[38px] items-center justify-between rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/15"
                     >
-                      Testar pedido de catálogo
+                      <span className="flex items-center gap-2">
+                        {soundMuted ? <VolumeX className="size-4 text-slate-400" /> : <Volume2 className="size-4 text-[#2563EB]" />}
+                        <span>Alertas Sonoros</span>
+                      </span>
+                      <span>{soundMuted ? 'Mudo' : 'Ativo'}</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="wpp-sim-scenario-pix"
-                    disabled={simSending}
-                    onClick={() => void handleRunLiveSofiaTest('Quero pagar no Pix com desconto, manda a chave?', 'simulator')}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 px-2.5 text-[11px] font-semibold text-blue-800 dark:text-blue-200 hover:bg-blue-100 transition"
-                  >
-                    Simular Pix
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="wpp-sim-scenario-address"
-                    disabled={simSending}
-                    onClick={() => void handleRunLiveSofiaTest('Qual o endereço e horário de atendimento?', 'simulator')}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 transition"
-                  >
-                    Endereço/Horário
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="wpp-sim-audio-btn"
-                    disabled={simSending}
-                    onClick={() => void handleSimulateAudioNote(false)}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50 dark:bg-emerald-500/15 px-2.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300 hover:bg-emerald-100 transition"
-                  >
-                    <Mic className="size-3" />
-                    Testar Áudio
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="wpp-sim-audio-invalid-btn"
-                    disabled={simSending}
-                    onClick={() => void handleSimulateAudioNote(true)}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/15 px-2.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition"
-                  >
-                    Áudio &gt;4MB / Inválido
-                  </button>
-                </div>
-              </div>
 
-              {/* Input livre de simulação */}
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  data-testid="wpp-sofia-test-input"
-                  value={simMessage}
-                  onChange={(e) => setSimMessage(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleRunLiveSofiaTest(undefined, 'simulator');
-                  }}
-                  placeholder="Digite como um cliente (ex: Tem entrega hoje? Quero Pix)..."
-                  className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-slate-300 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] px-3 text-xs text-[#0F172A] dark:text-[#F8FAFC] focus:bg-white dark:focus:bg-[#111726] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30"
-                />
-                <ActionButton
-                  variant="primary"
-                  size={44}
-                  data-testid="wpp-sofia-test-send"
-                  isLoading={simSending}
-                  loadingText="Enviando..."
-                  onClick={() => void handleRunLiveSofiaTest(undefined, 'simulator')}
-                >
-                  Simular
-                </ActionButton>
-              </div>
+                    <button
+                      type="button"
+                      data-testid="wpp-auto-repair-btn"
+                      disabled={repairingWhatsapp}
+                      onClick={() => void handleAutoRepairWhatsapp()}
+                      className="flex min-h-[38px] items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/15"
+                    >
+                      <Wrench className={`size-4 ${repairingWhatsapp ? 'animate-spin' : ''}`} />
+                      <span>{repairingWhatsapp ? 'Reparando...' : 'Reparar WhatsApp Web'}</span>
+                    </button>
 
-              {/* Transcrição explícita de áudio e fallback honesto (M5) */}
-              {simAudioTranscript && (
-                <div
-                  data-testid="wpp-sim-audio-transcript"
-                  className="rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50/70 dark:bg-blue-500/10 px-3 py-2 text-xs text-[#1E3A8A] dark:text-blue-200"
-                >
-                  🎤 <strong>Transcrito:</strong> "{simAudioTranscript}"
-                </div>
-              )}
+                    <button
+                      type="button"
+                      data-testid="wpp-fullscreen-toggle-btn"
+                      onClick={() => setWhatsappFullscreen((prev) => !prev)}
+                      className="flex min-h-[38px] items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/15"
+                    >
+                      {whatsappFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                      <span>{whatsappFullscreen ? 'Sair da Tela Cheia' : 'Expandir Tela Cheia'}</span>
+                    </button>
 
-              {simAudioFallback && (
-                <div
-                  data-testid="wpp-sim-audio-fallback"
-                  role="alert"
-                  className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/15 px-3 py-2 text-xs text-amber-900 dark:text-amber-200"
-                >
-                  <strong>Fallback honesto (STT):</strong> {simAudioFallback}
-                </div>
-              )}
+                    <button
+                      type="button"
+                      data-testid="recheck-wpp-ai-connection"
+                      disabled={loadingAi}
+                      onClick={() => void loadAiContext()}
+                      className="flex min-h-[38px] items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold dark:border-white/15"
+                    >
+                      <RefreshCw className={`size-4 ${loadingAi ? 'animate-spin' : ''}`} />
+                      <span>Atualizar Status & IA</span>
+                    </button>
 
-              {/* Área de bolhas simuladas + indicador humanizado + hover Re-testar */}
-              {simResult ? (
-                <div
-                  data-testid="wpp-sofia-test-output"
-                  className="group relative space-y-2.5 rounded-2xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-500/10 p-3.5 text-xs text-[#0F172A] dark:text-[#F8FAFC]"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="cg-tabular inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-300">
-                      <span className="size-2 rounded-full bg-emerald-500" />
-                      Digitando em {simResult.antiBanDelaySec}s — proteção anti-bloqueio
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {(simResult.hallucinationBlocked || simResult.securityBlocked) && (
-                        <span
-                          data-testid="wpp-sim-shield-badge"
-                          className="rounded-full bg-[#FF2E54]/15 px-2 py-0.5 text-[10px] font-bold text-[#FF2E54]"
-                        >
-                          Escudo Preço Oficial Ativo
-                        </span>
-                      )}
-                      {simResult.isSimulationOrder && (
-                        <span
-                          data-testid="wpp-sim-order-badge"
-                          className="rounded-full bg-amber-100 dark:bg-amber-500/25 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-200"
-                        >
-                          Simulação
-                        </span>
-                      )}
-                      {simLastQuery && (
-                        <button
-                          type="button"
-                          data-testid="wpp-sim-retest-btn"
-                          onClick={() => void handleRunLiveSofiaTest(simLastQuery, 'simulator')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 dark:border-[#334155] bg-white dark:bg-[#111726] px-2 py-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 transition"
-                        >
-                          <RotateCcw className="size-3" />
-                          Re-testar
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="space-y-2">
-                    {simLastQuery && (
-                      <div className="flex justify-end">
-                        <div className="max-w-[85%] rounded-xl border border-blue-200 dark:border-blue-500/30 bg-blue-50 dark:bg-blue-500/15 px-3 py-2 text-xs leading-relaxed text-[#0F172A] dark:text-[#F8FAFC] shadow-2xs">
-                          <span className="block text-[10px] font-bold uppercase tracking-wide text-[#2563EB] dark:text-blue-300 mb-0.5">
-                            Cliente
-                          </span>
-                          {simLastQuery}
-                        </div>
-                      </div>
-                    )}
-                    {simResult.replyParts.map((bubble, bIdx) => (
-                      <div
-                        key={`bubble-${bIdx}`}
-                        className="max-w-[92%] rounded-xl border border-emerald-100 dark:border-[#334155] bg-white dark:bg-[#111726] px-3 py-2 text-xs leading-relaxed text-[#0F172A] dark:text-[#F8FAFC] shadow-2xs"
+                    {isLive && (
+                      <ActionButton
+                        variant="secondary"
+                        size={44}
+                        leftIcon={<Unplug className="size-4" aria-hidden="true" />}
+                        onClick={() => {
+                          setActiveDockedModal('none');
+                          setDisconnectModalOpen(true);
+                        }}
                       >
-                        {bIdx === 0 && (
-                          <span className="block text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300 mb-0.5">
-                            Sofia · Catálogo Real
-                          </span>
-                        )}
-                        {bubble}
-                      </div>
-                    ))}
-                    {simResult.mediaItems.length > 0 && (
-                      <div className="grid gap-2 pt-0.5">
-                        {simResult.mediaItems.map((media, mIdx) => (
-                          <div
-                            key={`media-${mIdx}`}
-                            data-testid="wpp-sim-media-card"
-                            className="flex flex-col sm:flex-row items-start sm:items-center gap-3 max-w-[92%] rounded-xl border border-emerald-200 dark:border-[#334155] bg-white dark:bg-[#111726] p-2.5 shadow-2xs"
-                          >
-                            <img
-                              src={media.url}
-                              alt={media.productName || 'Foto do produto'}
-                              onError={(e) => {
-                                e.currentTarget.style.display = 'none';
-                              }}
-                              className="h-28 w-28 sm:h-32 sm:w-32 shrink-0 rounded-lg border border-slate-200 dark:border-[#334155] object-cover bg-slate-50"
-                            />
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              {media.productName && (
-                                <p className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                                  {media.productName}
-                                </p>
-                              )}
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {media.priceLabel && (
-                                  <span className="cg-tabular inline-flex items-center rounded-md bg-slate-100 dark:bg-[#1E293B] px-2 py-0.5 text-[11px] font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                                    {media.priceLabel}
-                                  </span>
-                                )}
-                                {media.pixPriceLabel && (
-                                  <span className="cg-tabular inline-flex items-center rounded-md bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                                    {media.pixPriceLabel}
-                                  </span>
-                                )}
-                                {media.stockLabel && (
-                                  <span className="inline-flex items-center rounded-md bg-blue-50 dark:bg-blue-500/15 px-2 py-0.5 text-[11px] font-semibold text-[#2563EB] dark:text-blue-300">
-                                    {media.stockLabel}
-                                  </span>
-                                )}
-                              </div>
-                              {media.caption && (
-                                <p className="text-[11px] leading-snug text-slate-600 dark:text-slate-300">
-                                  {media.caption}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                        Desconectar WhatsApp
+                      </ActionButton>
                     )}
                   </div>
                 </div>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 dark:border-[#334155] bg-slate-50/50 dark:bg-[#090D16] p-6 text-center text-xs text-slate-500 dark:text-[#94A3B8]">
-                  <Bot className="size-7 mb-2 text-[#2563EB]" />
-                  <p className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">Simulador Seguro do Atendente IA</p>
-                  <p className="mt-1 max-w-sm">
-                    Clique em qualquer produto acima ou envie uma pergunta para ver exatamente como o Atendente IA responde no seu tom de voz, sem cobrar nenhum cliente real.
-                  </p>
-                </div>
               )}
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+
+      {connectionError && (
+        <div className="ml-[88px] mr-4 mt-3 rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/15 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300 sm:mr-6">
+          {connectionError}
+        </div>
+      )}
+
+      {/* Workspace Principal Limpo (sem barra de topo, com respiro à esquerda para a pílula vertical) */}
+      <div
+        className={
+          whatsappFullscreen
+            ? 'fixed inset-0 z-40 flex min-w-0 flex-col overflow-hidden bg-white dark:bg-[#18181B] pl-[88px]'
+            : 'flex flex-1 min-h-0 min-w-0 flex-col pl-[88px] pr-3 pb-3 pt-2 sm:pr-6 sm:pb-5'
+        }
+      >
+        <div
+          data-testid="wpp-real-preview-frame"
+          className="flex-1 min-h-[600px] overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#222226]"
+        >
+          {initialLoading && !data && !desktopBridge?.isDesktop ? (
+            <div className="p-5">
+              <SkeletonBlock width="100%" height="560px" rounded="xl" />
             </div>
           ) : (
-            <div className="flex flex-1 flex-col min-h-0 overflow-hidden p-2 sm:p-3 gap-2">
-              {!whatsappFullscreen && (
-                <div
-                  data-testid="wpp-antiban-preqr-checks"
-                  className="grid grid-cols-1 gap-1.5 rounded-xl border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-900 dark:text-emerald-200 sm:grid-cols-3 shrink-0"
-                >
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <CheckCircle2 className="size-3.5 shrink-0 text-[#10B981]" />
-                    Leitura humanizada (2–4s)
-                  </span>
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <CheckCircle2 className="size-3.5 shrink-0 text-[#10B981]" />
-                    Máx. 2 balões por resposta
-                  </span>
-                  <span className="flex items-center gap-1.5 font-semibold">
-                    <CheckCircle2 className="size-3.5 shrink-0 text-[#10B981]" />
-                    Pausa automática humana
-                  </span>
-                </div>
-              )}
-
-              {desktopBridge?.isDesktop && !whatsappFullscreen && (
-                <div
-                  data-testid="wpp-desktop-live-responder-status"
-                  className="rounded-xl border border-slate-200 dark:border-[#334155] bg-slate-50 dark:bg-[#090D16] px-3 py-1.5 text-xs text-slate-700 dark:text-slate-300 shrink-0"
-                >
-                  {responderStatus.active
-                    ? `Atendente Desktop ativo no WhatsApp Web (${responderStatus.repliedCount} enviada${responderStatus.repliedCount === 1 ? '' : 's'})`
-                    : 'Conecte o WhatsApp Web abaixo para ativar respostas ao vivo.'}
-                </div>
-              )}
-
-              <div
-                data-testid="wpp-real-preview-frame"
-                className="flex-1 min-h-[600px] overflow-hidden rounded-xl border border-slate-200 dark:border-[#334155] bg-white dark:bg-[#090D16]"
-              >
-                {initialLoading && !data && !desktopBridge?.isDesktop ? (
-                  <div className="p-5">
-                    <SkeletonBlock width="100%" height="560px" rounded="xl" />
-                  </div>
-                ) : (
-                  <RealWhatsAppWeb
-                    userId={effectiveUserId}
-                    connected={isLive}
-                    onOpenConnection={() => void refreshStatus()}
-                    onIdentity={handleBrowserIdentity}
-                  />
-                )}
-              </div>
-            </div>
+            <RealWhatsAppWeb
+              userId={effectiveUserId}
+              connected={isLive}
+              onOpenConnection={() => void refreshStatus()}
+              onIdentity={handleBrowserIdentity}
+            />
           )}
-        </section>
+        </div>
       </div>
 
       <DisconnectConfirmModal

@@ -1,0 +1,79 @@
+[
+  {
+    "id": "01-advocacia",
+    "transcript": "Fui demitido e queria saber o valor e a duração da consulta trabalhista. Também posso fazer por vídeo?",
+    "audio": "01-advocacia.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "02-estetica",
+    "transcript": "Tenho a pele sensível. Quanto custa a limpeza de pele, quanto tempo dura e preciso de uma avaliação antes?",
+    "audio": "02-estetica.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "03-b2b",
+    "transcript": "Tenho uma loja pequena. Qual é o pedido mínimo do kit expositor e quando vocês entregam?",
+    "audio": "03-b2b.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "04-moda",
+    "transcript": "Gostei do Vestido Linho Aurora. Tem tamanho médio? Como funciona a troca se não servir?",
+    "audio": "04-moda.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "05-petshop",
+    "transcript": "Meu cachorro é de porte médio e fica nervoso no banho. O que está incluído e quanto tempo demora?",
+    "audio": "05-petshop.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "06-hamburgueria",
+    "transcript": "Quero um Burger Brasa sem cebola para retirar hoje. Quanto custa e em quanto tempo fica pronto?",
+    "audio": "06-hamburgueria.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "07-tecnologia",
+    "transcript": "Meu iPhone não liga. Quanto custa o diagnóstico e vocês apagam meus dados para consertar?",
+    "audio": "07-tecnologia.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "08-floricultura",
+    "transcript": "Quero mandar um Buquê Estação hoje. Vocês entregam no bairro Centro e podem colocar um cartão?",
+    "audio": "08-floricultura.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "09-odontologia",
+    "transcript": "Quero marcar uma avaliação. Ela tem valor e quanto tempo dura? Tenho medo de sentir dor.",
+    "audio": "09-odontologia.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "10-cafeteria",
+    "transcript": "O combo café e croissant tem opção sem leite? Posso reservar uma mesa para duas pessoas?",
+    "audio": "10-cafeteria.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  },
+  {
+    "id": "11-farmacia-200",
+    "transcript": "Vocês têm o creme hidratante CeraVe da foto? Quero confirmar preço e disponibilidade antes de pedir.",
+    "audio": "11-farmacia-200.ogg",
+    "source": "Windows SAPI local",
+    "status": "gerado; transcrição e envio ao vivo pendentes"
+  }
+]

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { appendFile, mkdir, readdir, readFile, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { scrubObject, scrubPii } from './pii-scrubber.mjs';
 import { serializeCreditOp } from './access-and-checkout.mjs';
@@ -6,7 +7,9 @@ import { BoundedTtlMap } from './middleware/bounded-map.mjs';
 import { sendEmail } from './email-mailer.mjs';
 
 const MAX_CRASH_RECORDS = 200;
-const MAX_BREADCRUMBS = 25;
+const MAX_BREADCRUMBS = 80;
+const SESSION_TIMELINE_FILENAME = 'session_timeline.jsonl';
+const MAX_TIMELINE_BYTES = 2 * 1024 * 1024;
 const CRASH_LOG_FILENAME = '_crash_telemetry_logs.json';
 const ADMIN_ALERT_EMAIL = String(process.env.CG_ADMIN_EMAIL || 'arthurpolarbuy@gmail.com').trim();
 
@@ -72,10 +75,11 @@ const MODULE_HINT_RULES = [
   {
     match: /\/api\/whatsapp|whatsapp|ai-sofia|webview|useWebviewWhatsappResponder/i,
     files: [
-      'server/ai-sofia-local.mjs',
+      'server/whatsapp/core/handle-whatsapp-ai-routes.mjs',
+      'server/whatsapp/choose-reply.mjs',
       'src/hooks/useWebviewWhatsappResponder.ts',
       'src/components/views/whatsapp/WhatsAppConnectionView.tsx',
-      'shared/whatsapp-webview-script.mjs',
+      'shared/whatsapp-webview/index.mjs',
     ],
     diagnosis: 'Falha na automação, sessão ou resposta multimodal do WhatsApp.',
   },
@@ -617,4 +621,145 @@ export async function updateCrashTelemetryStatus({
   });
 
   return updated;
+}
+
+function sanitizeSafeSegment(raw, fallback = 'public') {
+  const clean = String(raw || '').trim().replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 64);
+  if (!clean || clean === '.' || clean === '..') return fallback;
+  return clean;
+}
+
+/**
+ * Grava um checkpoint de Sessão (Raio-X SES-XXXX) em data/workspaces/<uid>/session_timeline.jsonl
+ * com mascaramento automático de PII e rotação a 2 MB.
+ */
+export async function appendSessionTimelineEvent({
+  root,
+  userId = '',
+  sessionId = '',
+  correlationId = '',
+  actor = 'merchant',
+  phase = 'RUNTIME',
+  event = 'action',
+  status = 200,
+  revisions = {},
+  details = {},
+}) {
+  if (!root || !sessionId) return null;
+  const safeUser = sanitizeSafeSegment(userId, 'public-visitor');
+  const safeSession = sanitizeSafeSegment(sessionId, '');
+  if (!safeSession) return null;
+
+  const userDir = path.join(root, safeUser);
+  const timelinePath = path.join(userDir, SESSION_TIMELINE_FILENAME);
+  const entry = {
+    ts: new Date().toISOString(),
+    sessionId: safeSession,
+    ...(correlationId ? { correlationId: sanitizeSafeSegment(correlationId, '') } : {}),
+    actor: String(actor || 'merchant').slice(0, 24),
+    phase: String(phase || 'RUNTIME').slice(0, 48),
+    event: String(event || 'action').slice(0, 80),
+    status: Number(status || 200),
+    revisions: scrubObject(revisions && typeof revisions === 'object' ? revisions : {}),
+    details: scrubObject(details && typeof details === 'object' ? details : {}),
+  };
+
+  try {
+    await serializeCreditOp(timelinePath, async () => {
+      await mkdir(userDir, { recursive: true });
+      const info = await stat(timelinePath).catch(() => null);
+      if (info && info.size >= MAX_TIMELINE_BYTES) {
+        const archivePath = `${timelinePath}.prev`;
+        await rename(timelinePath, archivePath).catch(() => {});
+      }
+      await appendFile(timelinePath, `${JSON.stringify(entry)}\n`, 'utf8');
+    });
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
+async function readTimelineFileEntries(filePath) {
+  try {
+    const raw = await readFile(filePath, 'utf8');
+    const out = [];
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        out.push(JSON.parse(trimmed));
+      } catch {
+        // Ignore partial line
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Consulta o Raio-X completo de uma sessão (filtrando por userId ou varrendo workspaces no Admin).
+ */
+export async function querySessionTimeline({
+  root,
+  userId = '',
+  sessionId = '',
+  limit = 80,
+}) {
+  const safeSession = sanitizeSafeSegment(sessionId, '');
+  if (!root || !safeSession) {
+    return { ok: false, sessionId: safeSession, events: [], summary: null };
+  }
+
+  let candidateDirs = [];
+  if (userId) {
+    candidateDirs = [path.join(root, sanitizeSafeSegment(userId, 'public-visitor'))];
+  } else {
+    const dirents = await readdir(root, { withFileTypes: true }).catch(() => []);
+    candidateDirs = dirents
+      .filter((d) => d.isDirectory() && !d.name.startsWith('_') && !d.name.startsWith('.'))
+      .map((d) => path.join(root, d.name));
+  }
+
+  const matched = [];
+  let resolvedOwnerId = userId || null;
+  for (const dir of candidateDirs) {
+    const primary = await readTimelineFileEntries(path.join(dir, SESSION_TIMELINE_FILENAME));
+    const hits = primary.filter((e) => e?.sessionId === safeSession);
+    if (hits.length > 0) {
+      if (!resolvedOwnerId) resolvedOwnerId = path.basename(dir);
+      matched.push(...hits);
+    }
+  }
+
+  matched.sort((a, b) => String(a?.ts || '').localeCompare(String(b?.ts || '')));
+  const sliced = matched.slice(-Math.max(1, Math.min(200, Number(limit) || 80)));
+  const errors = sliced.filter((e) => Number(e?.status || 200) >= 400 || String(e?.event || '').includes('error'));
+  const lastError = errors[errors.length - 1] || null;
+  const phasesSeen = Array.from(new Set(sliced.map((e) => e?.phase).filter(Boolean)));
+  const diag = lastError
+    ? inferSuspectedFilesAndCause({
+        message: String(lastError?.details?.message || lastError?.event || ''),
+        endpoint: String(lastError?.details?.endpoint || ''),
+        stack: String(lastError?.details?.stack || ''),
+      })
+    : { suspectedFiles: [], diagnosis: 'Sessão sem falhas registradas até o momento.' };
+
+  return {
+    ok: true,
+    sessionId: safeSession,
+    ownerId: resolvedOwnerId,
+    eventCount: sliced.length,
+    errorCount: errors.length,
+    phasesSeen,
+    events: sliced,
+    aiDiagnosticCapsule: {
+      sessionId: safeSession,
+      lastError,
+      suspectedFiles: diag.suspectedFiles,
+      diagnosis: diag.diagnosis,
+    },
+  };
 }

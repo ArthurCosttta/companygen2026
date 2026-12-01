@@ -3,6 +3,12 @@
  * Shared single source of truth between Node backend (ESM) and React frontend (TS).
  */
 import { z } from 'zod';
+import {
+  rgbToHex as sharedRgbToHex,
+  mixHexColor as sharedMixHexColor,
+  relativeLuminanceHex as sharedRelativeLuminanceHex,
+  contrastRatioHex as sharedContrastRatioHex,
+} from '../color-math.mjs';
 
 export const FORMULA_V9_VERSION = '9.0';
 
@@ -433,53 +439,28 @@ export const FormulaV9DocumentSchema = z.object({
   atomicBlueprint: z.unknown().optional(),
 });
 
-function hexToRgb(hex) {
-  const clean = String(hex || '').replace('#', '').trim();
-  const full = clean.length === 3
-    ? clean.split('').map((c) => c + c).join('')
-    : clean.padEnd(6, '0').slice(0, 6);
-  const num = parseInt(full, 16);
-  if (!Number.isFinite(num)) return { r: 11, g: 77, b: 184 };
-  return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
-}
+const COMPOSER_RGB_FALLBACK = { r: 11, g: 77, b: 184 };
 
 function rgbToHex(r, g, b) {
-  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
-  return '#' + [clamp(r), clamp(g), clamp(b)].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return sharedRgbToHex(r, g, b);
 }
 
 function mixHex(hexA, hexB, weightB) {
-  const a = hexToRgb(hexA);
-  const b = hexToRgb(hexB);
-  const w = Math.max(0, Math.min(1, weightB));
-  return rgbToHex(
-    a.r * (1 - w) + b.r * w,
-    a.g * (1 - w) + b.g * w,
-    a.b * (1 - w) + b.b * w,
-  );
+  return sharedMixHexColor(hexA, hexB, weightB, COMPOSER_RGB_FALLBACK);
 }
 
 /**
  * WCAG 2.1 sRGB relative luminance in [0, 1].
  */
 export function relativeLuminance(hex) {
-  const { r, g, b } = hexToRgb(hex);
-  const toLinear = (channel) => {
-    const c = channel / 255;
-    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  return sharedRelativeLuminanceHex(hex, COMPOSER_RGB_FALLBACK);
 }
 
 /**
  * WCAG 2.1 contrast ratio between two hex colors in [1, 21].
  */
 export function contrastRatio(fgHex, bgHex) {
-  const l1 = relativeLuminance(fgHex);
-  const l2 = relativeLuminance(bgHex);
-  const lighter = Math.max(l1, l2);
-  const darker = Math.min(l1, l2);
-  return Number(((lighter + 0.05) / (darker + 0.05)).toFixed(2));
+  return sharedContrastRatioHex(fgHex, bgHex, { fallback: COMPOSER_RGB_FALLBACK, decimals: 2 });
 }
 
 function ensureAccessibleFgOnBg(fgHex, bgHex, minRatio = 4.5) {

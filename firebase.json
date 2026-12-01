@@ -1,7 +1,7 @@
 {
   "hosting": {
     "site": "companygen-app",
-    "public": "dist",
+    "public": "dist-hosting",
     "ignore": [
       "firebase.json",
       "**/.*",
@@ -19,6 +19,15 @@
       },
       {
         "source": "/index.html",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/app.html",
         "headers": [
           {
             "key": "Cache-Control",
@@ -44,7 +53,7 @@
       },
       {
         "source": "**",
-        "destination": "/index.html"
+        "destination": "/app.html"
       }
     ]
   }

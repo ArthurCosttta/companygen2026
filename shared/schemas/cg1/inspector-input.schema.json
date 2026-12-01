@@ -1,0 +1,157 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "inspector-input.schema.json",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": "cg/1.0"
+    },
+    "storeId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "baseRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "catalogRevision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "pageId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "sectionId": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+    },
+    "scope": {
+      "enum": [
+        "node",
+        "section",
+        "global_tokens"
+      ]
+    },
+    "nodePath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "ancestorChain": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "nodeId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "nodeId",
+          "tag",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 0
+    },
+    "nodeHtml": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "sectionHtml": {
+      "type": "string",
+      "maxLength": 80000
+    },
+    "scopedCss": {
+      "type": "string",
+      "maxLength": 40000
+    },
+    "rootTokens": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "protectedRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "allowedTargets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "allowedSkus": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "catalogSummary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "userRequest": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "storeId",
+    "baseRevision",
+    "catalogRevision",
+    "pageId",
+    "sectionId",
+    "scope",
+    "nodePath",
+    "ancestorChain",
+    "nodeHtml",
+    "sectionHtml",
+    "scopedCss",
+    "rootTokens",
+    "protectedRefs",
+    "allowedTargets",
+    "allowedSkus",
+    "catalogSummary",
+    "userRequest"
+  ],
+  "additionalProperties": false
+}

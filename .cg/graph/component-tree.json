@@ -1,14 +1,12 @@
 {
-  "generatedAt": "2026-11-24T17:15:30.087Z",
+  "generatedAt": "2026-12-01T09:48:37.803Z",
   "screenCount": 63,
   "screens": {
     "src/app/App.tsx": {
       "cell": "core",
-      "lines": 2120,
+      "lines": 1855,
       "testIds": [
-        "admin-storefront-preview-banner",
         "network-offline-banner",
-        "public-storefront-route",
         "support-readonly-banner",
         "support-readonly-exit-btn",
         "vitrine-overlay-persistent",
@@ -19,28 +17,25 @@
         "ActionButton",
         "AdminConsoleView",
         "AlertTriangle",
-        "ArchetypeComposerView",
         "AuthFlowView",
-        "BusinessProfile",
+        "Cg1StorefrontEditorView",
         "CheckoutPlansView",
         "CommandPaletteModal",
         "ContextualHelpModal",
         "CreditAlertCenterModal",
         "CustomerStorefrontView",
-        "DashboardMetricsProjection",
         "EditorialStoreControlView",
-        "EmptyStateCard",
         "FloatingTopPill",
         "GlobalAiAssistantWidget",
         "GuestClaimEmailModal",
         "HighSaturationNotificationBar",
         "IgnitionSubmissionPayload",
+        "LazyMotion",
         "LogOut",
         "MotionConfig",
         "OnboardingHelpTopic",
         "OnboardingIgnitionView",
         "OnboardingSynthesisStage",
-        "OrdersKanbanView",
         "Partial",
         "PreviewKind",
         "ProfileSnapshot",
@@ -50,7 +45,6 @@
         "RouteErrorBoundary",
         "SettingsView",
         "ShieldAlert",
-        "ShoppingBag",
         "Sidebar",
         "SidebarTab",
         "SkeletonBlock",
@@ -82,7 +76,7 @@
       ],
       "visualProfile": {
         "mainComponent": "App",
-        "mainReturnLine": 439,
+        "mainReturnLine": 197,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
@@ -94,16 +88,16 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              653,
-              743
+              409,
+              499
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              1624,
-              1714
+              1386,
+              1476
             ],
             "testIds": [
               "vitrine-overlay-persistent"
@@ -112,8 +106,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              1732,
-              1822
+              1497,
+              1587
             ],
             "testIds": [
               "support-readonly-banner",
@@ -124,55 +118,100 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              2047,
-              2120
+              1783,
+              1855
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              2062,
-              2120
+              1798,
+              1855
             ],
             "testIds": []
           }
         ]
       }
     },
+    "src/app/PublicStorefrontRoute.tsx": {
+      "cell": "storefront",
+      "lines": 325,
+      "testIds": [
+        "admin-storefront-preview-banner",
+        "public-cg1-iframe",
+        "public-storefront-route"
+      ],
+      "children": [
+        "BusinessProfile",
+        "CustomerStorefrontView",
+        "LazyMotion",
+        "RouteErrorBoundary",
+        "ShoppingBag",
+        "SkeletonBlock"
+      ],
+      "hooks": [
+        "useEffect",
+        "useRef",
+        "useState"
+      ],
+      "visualProfile": {
+        "mainComponent": "PublicStorefrontRoute",
+        "mainReturnLine": 220,
+        "headerRange": null,
+        "hasFontSerif": false,
+        "hasEditorialCanvas": true,
+        "gradientLines": [],
+        "blurCount": 0,
+        "heavyShadowCount": 0,
+        "drawerCount": 0,
+        "regions": []
+      }
+    },
     "src/components/auth/AuthFlowView.tsx": {
       "cell": "core",
-      "lines": 979,
+      "lines": 1000,
       "testIds": [
         "auth-activation-code-input",
         "auth-brand-logo",
         "auth-enter-with-code-btn",
-        "auth-flow-5s-diagram",
         "auth-invite-banner",
         "auth-open-access-btn",
+        "auth-open-privacy-link",
         "auth-open-showcase-lume-btn",
-        "landing-download-options",
-        "landing-download-os-btn"
+        "auth-open-terms-link",
+        "auth-terms-checkbox",
+        "auth-theme-toggle-btn",
+        "landing-cmd-command",
+        "landing-copy-cmd-btn",
+        "landing-download-cmd-script",
+        "landing-download-win-arm64",
+        "landing-download-win32",
+        "landing-download-win64",
+        "landing-download-windows-universal",
+        "landing-windows-download-box"
       ],
       "children": [
         "ActionButton",
         "ArrowRight",
+        "Building2",
         "Check",
-        "DesktopOsTarget",
+        "Copy",
         "Download",
         "Eye",
         "EyeOff",
         "HTMLFormElement",
         "KeyRound",
+        "LegalDocumentsModal",
+        "LegalTabId",
+        "Lock",
         "Mail",
-        "MessageSquare",
         "ModalContainer",
         "Monitor",
-        "ShieldCheck",
-        "ShoppingBag",
+        "Moon",
         "SignupDraft",
-        "Sparkles",
-        "Store"
+        "Sun",
+        "Terminal"
       ],
       "hooks": [
         "useDocumentDarkMode",
@@ -182,42 +221,40 @@
       ],
       "visualProfile": {
         "mainComponent": "AuthFlowView",
-        "mainReturnLine": 405,
+        "mainReturnLine": 359,
         "headerRange": null,
         "hasFontSerif": true,
         "hasEditorialCanvas": true,
         "gradientLines": [],
-        "blurCount": 0,
+        "blurCount": 1,
         "heavyShadowCount": 0,
         "drawerCount": 0,
         "regions": [
           {
-            "kind": "drawer_or_modal",
+            "kind": "nav_tabs",
             "range": [
-              751,
-              841
+              571,
+              661
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              907,
-              979
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              506,
-              596
+              690,
+              780
             ],
             "testIds": [
-              "landing-download-os-btn",
-              "auth-invite-banner",
-              "auth-open-showcase-lume-btn"
+              "auth-terms-checkbox"
             ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              926,
+              1000
+            ],
+            "testIds": []
           }
         ]
       }
@@ -278,9 +315,81 @@
         ]
       }
     },
+    "src/components/legal/LegalDocumentsModal.tsx": {
+      "cell": "core",
+      "lines": 187,
+      "testIds": [
+        "legal-content-licenses",
+        "legal-content-privacy",
+        "legal-content-terms",
+        "legal-content-withdrawal"
+      ],
+      "children": [
+        "Icon",
+        "LegalTabId",
+        "ModalContainer"
+      ],
+      "hooks": [
+        "useEffect"
+      ],
+      "visualProfile": {
+        "mainComponent": "LegalDocumentsModal",
+        "mainReturnLine": 31,
+        "headerRange": null,
+        "hasFontSerif": false,
+        "hasEditorialCanvas": false,
+        "gradientLines": [],
+        "blurCount": 0,
+        "heavyShadowCount": 0,
+        "drawerCount": 0,
+        "regions": [
+          {
+            "kind": "nav_tabs",
+            "range": [
+              43,
+              133
+            ],
+            "testIds": [
+              "legal-content-privacy",
+              "legal-content-terms"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              32,
+              122
+            ],
+            "testIds": [
+              "legal-content-privacy",
+              "legal-content-terms"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              184,
+              187
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              47,
+              137
+            ],
+            "testIds": [
+              "legal-content-privacy",
+              "legal-content-terms"
+            ]
+          }
+        ]
+      }
+    },
     "src/components/shell/CommandPaletteModal.tsx": {
       "cell": "core",
-      "lines": 382,
+      "lines": 372,
       "testIds": [
         "command-palette-empty",
         "command-palette-input",
@@ -301,7 +410,7 @@
       ],
       "visualProfile": {
         "mainComponent": "CommandPaletteModal",
-        "mainReturnLine": 90,
+        "mainReturnLine": 89,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -313,8 +422,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              294,
-              382
+              284,
+              372
             ],
             "testIds": [
               "command-palette-modal",
@@ -325,8 +434,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              221,
-              311
+              211,
+              301
             ],
             "testIds": [
               "command-palette-modal"
@@ -335,8 +444,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              340,
-              382
+              330,
+              372
             ],
             "testIds": []
           }
@@ -345,63 +454,100 @@
     },
     "src/components/shell/FloatingTopPill.tsx": {
       "cell": "core",
-      "lines": 238,
+      "lines": 399,
       "testIds": [
+        "central-connected-subnav",
+        "central-store-composer-btn",
+        "central-store-import-btn",
+        "central-store-new-product-btn",
+        "central-store-zip-btn",
         "editorial-top-pill",
         "top-pill-credits-btn",
         "top-pill-logout-btn",
         "top-pill-open-vitrine",
         "top-pill-tab-admin",
-        "top-pill-whatsapp-human-badge"
+        "top-pill-theme-toggle-btn",
+        "top-pill-vitrine-status-dot",
+        "top-pill-whatsapp-human-badge",
+        "top-pill-wpp-live-dot"
       ],
       "children": [
         "Coins",
+        "Download",
+        "FileSpreadsheet",
         "Icon",
         "LogOut",
-        "ShieldCheck"
+        "Moon",
+        "Plus",
+        "ShieldCheck",
+        "Sparkles",
+        "Sun",
+        "ToolIcon"
       ],
-      "hooks": [],
+      "hooks": [
+        "useDocumentDarkMode",
+        "useEffect"
+      ],
       "visualProfile": {
         "mainComponent": "FloatingTopPill",
-        "mainReturnLine": 75,
+        "mainReturnLine": 92,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
         "heavyShadowCount": 0,
-        "drawerCount": 0,
+        "drawerCount": 1,
         "regions": [
           {
             "kind": "nav_tabs",
             "range": [
-              80,
-              170
+              128,
+              218
             ],
             "testIds": [
               "editorial-top-pill",
+              "top-pill-wpp-live-dot",
               "top-pill-whatsapp-human-badge",
-              "top-pill-open-vitrine"
+              "top-pill-open-vitrine",
+              "top-pill-vitrine-status-dot"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              369,
+              399
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              133,
+              223
+            ],
+            "testIds": [
+              "top-pill-wpp-live-dot",
+              "top-pill-whatsapp-human-badge",
+              "top-pill-open-vitrine",
+              "top-pill-vitrine-status-dot"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              85,
-              175
+              361,
+              399
             ],
-            "testIds": [
-              "top-pill-whatsapp-human-badge",
-              "top-pill-open-vitrine",
-              "top-pill-tab-admin"
-            ]
+            "testIds": []
           }
         ]
       }
     },
     "src/components/shell/HighSaturationNotificationBar.tsx": {
       "cell": "core",
-      "lines": 280,
+      "lines": 289,
       "testIds": [
         "notification-bar-resume-ai-btn",
         "notification-enable-mobile-btn",
@@ -425,7 +571,7 @@
       ],
       "visualProfile": {
         "mainComponent": "HighSaturationNotificationBar",
-        "mainReturnLine": 87,
+        "mainReturnLine": 92,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -437,8 +583,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              188,
-              278
+              197,
+              287
             ],
             "testIds": [
               "silence-alarm-btn",
@@ -450,8 +596,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              244,
-              280
+              253,
+              289
             ],
             "testIds": []
           }
@@ -460,7 +606,7 @@
     },
     "src/components/shell/Sidebar.tsx": {
       "cell": "core",
-      "lines": 461,
+      "lines": 438,
       "testIds": [
         "desktop-sidebar",
         "sidebar-brand-logo",
@@ -485,7 +631,7 @@
       ],
       "visualProfile": {
         "mainComponent": "Sidebar",
-        "mainReturnLine": 142,
+        "mainReturnLine": 138,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -497,8 +643,8 @@
           {
             "kind": "nav_tabs",
             "range": [
-              268,
-              358
+              247,
+              337
             ],
             "testIds": [
               "sidebar-exe-health"
@@ -507,24 +653,24 @@
           {
             "kind": "nav_tabs",
             "range": [
-              417,
-              461
+              394,
+              438
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              236,
-              326
+              215,
+              305
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              269,
-              359
+              248,
+              338
             ],
             "testIds": [
               "sidebar-exe-health"
@@ -533,8 +679,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              427,
-              461
+              404,
+              438
             ],
             "testIds": []
           }
@@ -543,7 +689,7 @@
     },
     "src/components/shell/Topbar.tsx": {
       "cell": "core",
-      "lines": 427,
+      "lines": 426,
       "testIds": [
         "app-topbar",
         "topbar-active-title",
@@ -582,10 +728,10 @@
       ],
       "visualProfile": {
         "mainComponent": "Topbar",
-        "mainReturnLine": 86,
+        "mainReturnLine": 85,
         "headerRange": [
-          161,
-          230
+          160,
+          229
         ],
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -597,8 +743,8 @@
           {
             "kind": "header",
             "range": [
-              161,
-              251
+              160,
+              250
             ],
             "testIds": [
               "app-topbar",
@@ -610,8 +756,8 @@
           {
             "kind": "nav_tabs",
             "range": [
-              172,
-              262
+              171,
+              261
             ],
             "testIds": [
               "topbar-breadcrumb",
@@ -623,8 +769,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              341,
-              427
+              340,
+              426
             ],
             "testIds": [
               "topbar-help-popover",
@@ -661,6 +807,31 @@
         "gradientLines": [],
         "blurCount": 0,
         "heavyShadowCount": 1,
+        "drawerCount": 0,
+        "regions": []
+      }
+    },
+    "src/components/ui/AsymptoticProgressBar.tsx": {
+      "cell": "core",
+      "lines": 155,
+      "testIds": [],
+      "children": [
+        "Loader2"
+      ],
+      "hooks": [
+        "useEffect",
+        "useState",
+        "useVisibilityAwareInterval"
+      ],
+      "visualProfile": {
+        "mainComponent": null,
+        "mainReturnLine": 103,
+        "headerRange": null,
+        "hasFontSerif": false,
+        "hasEditorialCanvas": false,
+        "gradientLines": [],
+        "blurCount": 0,
+        "heavyShadowCount": 0,
         "drawerCount": 0,
         "regions": []
       }
@@ -801,22 +972,29 @@
     },
     "src/components/ui/GlobalAiAssistantWidget.tsx": {
       "cell": "core",
-      "lines": 401,
+      "lines": 552,
       "testIds": [
+        "global-ai-action-catalog",
         "global-ai-assistant-btn",
         "global-ai-assistant-panel",
         "global-ai-attach-btn",
+        "global-ai-catalog-toggle",
         "global-ai-flip-side-btn",
         "global-ai-input",
         "global-ai-running-log"
       ],
       "children": [
+        "ActionCategoryFilter",
         "ArrowLeftRight",
+        "ChevronRight",
         "GlobalChatMessage",
         "HTMLInputElement",
+        "Layers",
         "LifeBuoy",
         "Loader2",
         "Paperclip",
+        "Play",
+        "Record",
         "Send",
         "Sparkles",
         "Trash2",
@@ -825,29 +1003,38 @@
       "hooks": [
         "useEffect",
         "useMemo",
-        "useState"
+        "useState",
+        "useToast"
       ],
       "visualProfile": {
         "mainComponent": "GlobalAiAssistantWidget",
-        "mainReturnLine": 109,
+        "mainReturnLine": 128,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
         "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 0,
+        "blurCount": 1,
+        "heavyShadowCount": 1,
         "drawerCount": 0,
         "regions": [
           {
             "kind": "list_or_grid",
             "range": [
-              271,
-              361
+              347,
+              437
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              463,
+              552
             ],
             "testIds": [
-              "global-ai-running-log",
               "global-ai-attach-btn",
-              "global-ai-input"
+              "global-ai-input",
+              "global-ai-assistant-btn"
             ]
           }
         ]
@@ -912,7 +1099,7 @@
     },
     "src/components/ui/SupportTicketModal.tsx": {
       "cell": "core",
-      "lines": 463,
+      "lines": 471,
       "testIds": [
         "support-ai-triage-box",
         "support-ticket-attachment-preview",
@@ -944,7 +1131,7 @@
       ],
       "visualProfile": {
         "mainComponent": "SupportTicketModal",
-        "mainReturnLine": 215,
+        "mainReturnLine": 220,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -956,8 +1143,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              216,
-              306
+              221,
+              311
             ],
             "testIds": [
               "support-ai-triage-box",
@@ -968,16 +1155,16 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              460,
-              463
+              468,
+              471
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              416,
-              463
+              424,
+              471
             ],
             "testIds": []
           }
@@ -1021,7 +1208,7 @@
     },
     "src/components/views/WhatsAppView.tsx": {
       "cell": "whatsapp",
-      "lines": 204,
+      "lines": 215,
       "testIds": [
         "real-whatsapp-fallback",
         "real-whatsapp-web",
@@ -1045,10 +1232,10 @@
       ],
       "visualProfile": {
         "mainComponent": null,
-        "mainReturnLine": 65,
+        "mainReturnLine": 75,
         "headerRange": [
-          192,
-          204
+          203,
+          215
         ],
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -1060,8 +1247,8 @@
           {
             "kind": "header",
             "range": [
-              192,
-              204
+              203,
+              215
             ],
             "testIds": []
           }
@@ -1477,16 +1664,25 @@
     },
     "src/components/views/checkout/CheckoutPlansView.tsx": {
       "cell": "access",
-      "lines": 908,
+      "lines": 1009,
       "testIds": [
+        "checkout-bento-grid",
         "checkout-brand-logo",
         "checkout-clear-ledger-filter",
         "checkout-current-balance",
+        "checkout-guarantee-tile",
+        "checkout-hero-tile",
         "checkout-ledger-panel",
         "checkout-ledger-tooltip",
+        "checkout-open-privacy-btn",
+        "checkout-open-withdrawal-btn",
         "checkout-projected-balance",
+        "checkout-projected-tile",
+        "checkout-redeem-tile",
         "checkout-tab-ledger",
         "checkout-tab-plans",
+        "checkout-vitrine-capacity-tile",
+        "checkout-wpp-capacity-tile",
         "credits-telemetry-panel",
         "kiwify-awaiting-confirmation",
         "kiwify-checkout-primary-btn",
@@ -1496,11 +1692,14 @@
         "ActionButton",
         "ArrowLeft",
         "BarChart3",
+        "BentoGrid",
+        "BentoTile",
         "CheckCircle2",
-        "CreditDurationSimulator",
         "CreditLedgerEntry",
         "CreditPlan",
         "ExternalLink",
+        "LegalDocumentsModal",
+        "LegalTabId",
         "ReceiptText",
         "RedeemCreditCodeCard",
         "ShieldCheck",
@@ -1509,30 +1708,32 @@
         "Zap"
       ],
       "hooks": [
+        "useBentoPulseChain",
         "useDocumentDarkMode",
         "useEffect",
         "useMemo",
+        "useState",
         "useToast"
       ],
       "visualProfile": {
         "mainComponent": "CheckoutPlansView",
-        "mainReturnLine": 103,
+        "mainReturnLine": 96,
         "headerRange": [
-          344,
-          413
+          337,
+          406
         ],
         "hasFontSerif": true,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
-        "heavyShadowCount": 4,
+        "heavyShadowCount": 2,
         "drawerCount": 0,
         "regions": [
           {
             "kind": "header",
             "range": [
-              344,
-              434
+              337,
+              427
             ],
             "testIds": [
               "checkout-brand-logo",
@@ -1541,10 +1742,18 @@
             ]
           },
           {
+            "kind": "drawer_or_modal",
+            "range": [
+              1005,
+              1009
+            ],
+            "testIds": []
+          },
+          {
             "kind": "list_or_grid",
             "range": [
-              323,
-              413
+              316,
+              406
             ],
             "testIds": [
               "checkout-brand-logo"
@@ -1553,8 +1762,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              517,
-              607
+              510,
+              600
             ],
             "testIds": [
               "checkout-clear-ledger-filter",
@@ -1564,10 +1773,24 @@
           {
             "kind": "list_or_grid",
             "range": [
-              633,
-              723
+              626,
+              716
             ],
-            "testIds": []
+            "testIds": [
+              "checkout-bento-grid",
+              "checkout-hero-tile"
+            ]
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              931,
+              1009
+            ],
+            "testIds": [
+              "checkout-redeem-tile",
+              "checkout-guarantee-tile"
+            ]
           }
         ]
       }
@@ -1610,7 +1833,7 @@
     },
     "src/components/views/onboarding/OnboardingIgnitionView.tsx": {
       "cell": "onboarding",
-      "lines": 1780,
+      "lines": 1983,
       "testIds": [
         "ignition-address-input",
         "ignition-back-to-store-btn",
@@ -1623,7 +1846,6 @@
         "ignition-glm-finish-btn",
         "ignition-glm-next-btn",
         "ignition-glm-questions-stage",
-        "ignition-goal-input",
         "ignition-instagram-fetch-btn",
         "ignition-loading-bar-80",
         "ignition-logo-input",
@@ -1632,15 +1854,11 @@
         "ignition-pix-input",
         "ignition-stage",
         "ignition-store-input",
-        "ignition-storefront-photo-btn",
         "ignition-storefront-photo-input",
-        "ignition-submit-btn",
         "ignition-upload-logo-btn",
         "ignition-upload-spreadsheet-btn",
         "ignition-whatsapp-input",
-        "onboarding-ai-assist-btn",
-        "onboarding-step1-next",
-        "onboarding-step2-next"
+        "onboarding-step1-next"
       ],
       "children": [
         "AnimatePresence",
@@ -1648,6 +1866,7 @@
         "ArrowRight",
         "AtSign",
         "BriefQuestionsJson",
+        "CatalogProduct",
         "Check",
         "ClipboardPaste",
         "FileSpreadsheet",
@@ -1658,11 +1877,12 @@
         "ImportedCatalogState",
         "Loader2",
         "LogOut",
-        "MapPin",
+        "Paperclip",
         "PixKeyType",
         "PreBuildPagesCartStep",
         "PreBuildRecommendedPage",
         "Record",
+        "ReorderableTop5Cards",
         "Sparkles",
         "Upload",
         "X"
@@ -1676,23 +1896,23 @@
       ],
       "visualProfile": {
         "mainComponent": "OnboardingIgnitionView",
-        "mainReturnLine": 368,
+        "mainReturnLine": 452,
         "headerRange": [
-          921,
-          990
+          1089,
+          1158
         ],
         "hasFontSerif": true,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
         "heavyShadowCount": 0,
-        "drawerCount": 0,
+        "drawerCount": 8,
         "regions": [
           {
             "kind": "header",
             "range": [
-              921,
-              1011
+              1089,
+              1179
             ],
             "testIds": [
               "ignition-back-to-store-btn",
@@ -1701,42 +1921,52 @@
             ]
           },
           {
-            "kind": "list_or_grid",
+            "kind": "drawer_or_modal",
             "range": [
-              509,
-              599
+              1566,
+              1656
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              1679,
+              1769
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              673,
-              763
+              594,
+              684
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              806,
-              896
+              742,
+              832
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              982,
-              1072
+              850,
+              940
             ],
-            "testIds": [
-              "ignition-clear-draft-btn",
-              "ignition-file-input",
-              "ignition-logo-input",
-              "ignition-storefront-photo-input",
-              "ignition-store-input"
-            ]
+            "testIds": []
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              962,
+              1052
+            ],
+            "testIds": []
           }
         ]
       }
@@ -1783,25 +2013,63 @@
         ]
       }
     },
+    "src/components/views/onboarding/OnboardingMotionPrimitives.tsx": {
+      "cell": "onboarding",
+      "lines": 789,
+      "testIds": [
+        "ignition-address-input",
+        "ignition-storefront-photo-btn"
+      ],
+      "children": [
+        "ArrowDown",
+        "ArrowUp",
+        "Check",
+        "DrawInCheck",
+        "GripVertical",
+        "ImagePlus",
+        "MapPin",
+        "Minus",
+        "Plus",
+        "Reorder",
+        "T",
+        "Upload"
+      ],
+      "hooks": [
+        "useEffect",
+        "useState"
+      ],
+      "visualProfile": {
+        "mainComponent": "BeforeAfterStaticSplit",
+        "mainReturnLine": 760,
+        "headerRange": null,
+        "hasFontSerif": false,
+        "hasEditorialCanvas": false,
+        "gradientLines": [],
+        "blurCount": 0,
+        "heavyShadowCount": 0,
+        "drawerCount": 0,
+        "regions": []
+      }
+    },
     "src/components/views/onboarding/OnboardingSynthesisStage.tsx": {
       "cell": "onboarding",
-      "lines": 628,
+      "lines": 472,
       "testIds": [
         "synthesis-back-btn",
         "synthesis-error-banner",
         "synthesis-micro-feed",
-        "synthesis-progress-bar",
-        "synthesis-progress-pct",
         "synthesis-recharge-btn",
         "synthesis-retry-btn",
-        "synthesis-stage"
+        "synthesis-stage",
+        "synthesis-usage"
       ],
       "children": [
+        "AbortController",
         "ActionButton",
         "AlertCircle",
         "Array",
         "ArrowLeft",
-        "CatalogProduct",
+        "AsymptoticProgressBar",
         "Check",
         "CreditCard",
         "Loader2",
@@ -1814,7 +2082,7 @@
       ],
       "visualProfile": {
         "mainComponent": "OnboardingSynthesisStage",
-        "mainReturnLine": 146,
+        "mainReturnLine": 149,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
@@ -1826,30 +2094,22 @@
           {
             "kind": "list_or_grid",
             "range": [
-              273,
-              363
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              488,
-              578
+              322,
+              412
             ],
             "testIds": [
               "synthesis-error-banner",
+              "synthesis-usage",
               "synthesis-recharge-btn",
               "synthesis-retry-btn",
-              "synthesis-back-btn",
-              "synthesis-micro-feed"
+              "synthesis-back-btn"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              584,
-              628
+              428,
+              472
             ],
             "testIds": []
           }
@@ -1858,22 +2118,31 @@
     },
     "src/components/views/onboarding/PreBuildPagesCartStep.tsx": {
       "cell": "onboarding",
-      "lines": 304,
+      "lines": 450,
       "testIds": [
+        "cg1-proposal-block-1",
+        "cg1-proposal-block-3",
         "pre-build-pages-cart-step",
+        "prebuild-adjust-notes-input",
+        "prebuild-adjust-proposal-btn",
         "prebuild-confirm-build-btn",
+        "prebuild-submit-adjust-btn",
         "prebuild-total-credits"
       ],
       "children": [
         "ArrowLeft",
         "ArrowRight",
         "Check",
+        "Coins",
+        "CountUpNumber",
+        "DrawInCheck",
         "Layers",
         "LayoutGrid",
         "Loader2",
         "Plus",
-        "ShoppingCart",
+        "ShoppingBag",
         "Sparkles",
+        "Store",
         "Trash2"
       ],
       "hooks": [
@@ -1881,10 +2150,10 @@
       ],
       "visualProfile": {
         "mainComponent": "PreBuildPagesCartStep",
-        "mainReturnLine": 80,
+        "mainReturnLine": 170,
         "headerRange": null,
         "hasFontSerif": false,
-        "hasEditorialCanvas": true,
+        "hasEditorialCanvas": false,
         "gradientLines": [],
         "blurCount": 0,
         "heavyShadowCount": 0,
@@ -1893,8 +2162,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              122,
-              212
+              204,
+              294
             ],
             "testIds": []
           }
@@ -2363,19 +2632,37 @@
     },
     "src/components/views/settings/SettingsView.tsx": {
       "cell": "core",
-      "lines": 2166,
+      "lines": 2797,
       "testIds": [
-        "settings-account-top-bar",
+        "confirm-delete-account-btn",
+        "delete-account-confirm-input",
+        "settings-advanced-toggle",
+        "settings-bento-backup",
+        "settings-bento-credits",
+        "settings-bento-grid",
+        "settings-bento-hero",
+        "settings-bento-onboarding-btn",
+        "settings-bento-performance",
+        "settings-bento-pix",
+        "settings-bento-save-btn",
+        "settings-bento-store-name",
+        "settings-bento-theme",
+        "settings-bento-whatsapp",
         "settings-copy-diagnostic-btn",
+        "settings-delete-account-btn",
         "settings-export-backup-zip-btn",
+        "settings-logo-file-input",
+        "settings-logo-upload-btn",
         "settings-low-spec-section",
         "settings-mobile-alerts-card",
         "settings-open-checkout-btn",
+        "settings-open-privacy-btn",
         "settings-open-reset-btn",
         "settings-open-support-ticket-btn",
         "settings-panel-backup",
         "settings-panel-credits",
         "settings-panel-desktop",
+        "settings-reset-account-btn",
         "settings-restore-backup-zip-btn",
         "settings-restore-error-alert",
         "settings-restore-file-input",
@@ -2390,6 +2677,9 @@
         "ActionButton",
         "AlertTriangle",
         "ArchiveRestore",
+        "Bell",
+        "BentoGrid",
+        "BentoTile",
         "Check",
         "ChevronDown",
         "Copy",
@@ -2404,14 +2694,19 @@
         "HelpCircle",
         "HumanErrorCard",
         "Icon",
+        "ImagePlus",
         "KeyRound",
+        "LegalDocumentsModal",
+        "LegalTabId",
         "LifeBuoy",
+        "Lock",
         "LogOut",
         "LowSpecPreference",
         "MapPin",
         "MessageSquare",
         "ModalContainer",
         "Monitor",
+        "Moon",
         "Record",
         "RedeemCreditCodeCard",
         "RotateCcw",
@@ -2420,6 +2715,7 @@
         "ShieldCheck",
         "Sparkles",
         "Store",
+        "Sun",
         "SupportTicketModal",
         "Truck",
         "Upload",
@@ -2427,7 +2723,9 @@
         "WifiOff"
       ],
       "hooks": [
+        "useBentoPulseChain",
         "useConnectionPhaseInfo",
+        "useDocumentDarkMode",
         "useEffect",
         "useMemo",
         "useState",
@@ -2435,63 +2733,75 @@
       ],
       "visualProfile": {
         "mainComponent": "SettingsView",
-        "mainReturnLine": 458,
+        "mainReturnLine": 506,
         "headerRange": [
-          774,
-          843
+          837,
+          906
         ],
-        "hasFontSerif": false,
+        "hasFontSerif": true,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
         "heavyShadowCount": 0,
-        "drawerCount": 2,
+        "drawerCount": 3,
         "regions": [
           {
             "kind": "header",
             "range": [
-              774,
-              864
+              837,
+              927
             ],
-            "testIds": []
+            "testIds": [
+              "settings-bento-grid",
+              "settings-bento-hero",
+              "settings-bento-store-name",
+              "settings-bento-whatsapp"
+            ]
           },
           {
             "kind": "nav_tabs",
             "range": [
-              791,
-              881
+              1340,
+              1430
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              541,
-              631
+              644,
+              734
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              764,
-              854
+              1262,
+              1352
+            ],
+            "testIds": [
+              "settings-open-support-ticket-btn",
+              "settings-top-logout-btn",
+              "settings-open-privacy-btn",
+              "settings-reset-account-btn",
+              "settings-delete-account-btn",
+              "settings-advanced-toggle"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              2150,
+              2240
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              1607,
-              1697
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              1729,
-              1819
+              2272,
+              2362
             ],
             "testIds": [
               "settings-open-support-ticket-btn"
@@ -2500,24 +2810,24 @@
           {
             "kind": "list_or_grid",
             "range": [
-              488,
-              578
+              585,
+              675
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              802,
-              892
+              1351,
+              1441
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              921,
-              1011
+              1464,
+              1554
             ],
             "testIds": [
               "settings-testar-oi-btn"
@@ -2526,8 +2836,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              1164,
-              1254
+              1707,
+              1797
             ],
             "testIds": [
               "settings-panel-desktop"
@@ -2538,7 +2848,7 @@
     },
     "src/components/views/storefront/AtomicSectionRenderers.tsx": {
       "cell": "storefront",
-      "lines": 3155,
+      "lines": 3156,
       "testIds": [
         "v9-atomic-catalog-grid",
         "v9-neutral-gray-thumb"
@@ -2592,7 +2902,7 @@
       ],
       "visualProfile": {
         "mainComponent": "AtomicSectionRenderer",
-        "mainReturnLine": 1180,
+        "mainReturnLine": 1181,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -2604,32 +2914,32 @@
           {
             "kind": "list_or_grid",
             "range": [
-              1355,
-              1445
+              1356,
+              1446
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1464,
-              1554
+              1465,
+              1555
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1643,
-              1733
+              1644,
+              1734
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1832,
-              1922
+              1833,
+              1923
             ],
             "testIds": []
           }
@@ -2734,9 +3044,90 @@
         ]
       }
     },
+    "src/components/views/storefront/Cg1StorefrontEditorView.tsx": {
+      "cell": "storefront",
+      "lines": 520,
+      "testIds": [
+        "cg1-compiled-iframe",
+        "cg1-editor-ai-toggle",
+        "cg1-editor-back-btn",
+        "cg1-editor-headline-input",
+        "cg1-editor-preview-btn",
+        "cg1-editor-recompile-btn",
+        "cg1-editor-slot-file-input",
+        "cg1-editor-top-pill",
+        "cg1-editor-viewport-desktop",
+        "cg1-editor-viewport-mobile",
+        "cg1-editor-zip-btn",
+        "cg1-visual-editor"
+      ],
+      "children": [
+        "ArrowLeft",
+        "Coins",
+        "Download",
+        "Eye",
+        "HTMLIFrameElement",
+        "HTMLInputElement",
+        "Loader2",
+        "Monitor",
+        "Moon",
+        "RefreshCw",
+        "Send",
+        "Smartphone",
+        "Sparkles",
+        "Sun",
+        "Wand2"
+      ],
+      "hooks": [
+        "useCgStorefrontCompiler",
+        "useDocumentDarkMode",
+        "useEffect",
+        "useMemo",
+        "useState",
+        "useToast"
+      ],
+      "visualProfile": {
+        "mainComponent": "Cg1StorefrontEditorView",
+        "mainReturnLine": 114,
+        "headerRange": null,
+        "hasFontSerif": false,
+        "hasEditorialCanvas": true,
+        "gradientLines": [],
+        "blurCount": 0,
+        "heavyShadowCount": 1,
+        "drawerCount": 0,
+        "regions": [
+          {
+            "kind": "nav_tabs",
+            "range": [
+              275,
+              365
+            ],
+            "testIds": [
+              "cg1-editor-top-pill",
+              "cg1-editor-back-btn",
+              "cg1-editor-ai-toggle",
+              "cg1-editor-recompile-btn"
+            ]
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              297,
+              387
+            ],
+            "testIds": [
+              "cg1-editor-ai-toggle",
+              "cg1-editor-recompile-btn",
+              "cg1-editor-viewport-desktop"
+            ]
+          }
+        ]
+      }
+    },
     "src/components/views/storefront/CustomerStorefrontView.tsx": {
       "cell": "storefront",
-      "lines": 1603,
+      "lines": 1696,
       "testIds": [
         "cart-checkout-error-card",
         "cart-coupon-apply-btn",
@@ -2747,40 +3138,47 @@
         "cart-free-shipping-badge",
         "cart-grand-total",
         "cart-pix-discount-row",
+        "cg1-compiled-iframe",
+        "cg1-slot-file-input",
         "checkout-wa-direct-link",
-        "floating-ai-inspector-btn",
-        "open-ai-inspector-btn",
         "open-expansion-modal-btn",
-        "open-whatsapp-flows-btn",
         "owner-preview-copy-link",
-        "owner-preview-open-orders-btn",
-        "owner-preview-simulate-order-btn",
-        "owner-preview-simulated-badge",
-        "page-switch-home",
-        "preview-viewport-desktop",
-        "preview-viewport-mobile",
-        "store-pages-switcher-strip",
+        "storefront-back-admin-btn",
         "storefront-floating-bag-bar",
-        "storefront-owner-preview-bar",
+        "storefront-floating-top-pill",
+        "storefront-theme-toggle-btn",
+        "storefront-tokens-pill-btn",
         "storefront-wa-direct-banner",
         "storefront-wa-direct-link",
-        "tela-40-v5-storefront"
+        "tela-40-v5-storefront",
+        "vitrine-docked-backdrop",
+        "vitrine-docked-modal-close",
+        "vitrine-left-nav",
+        "vitrine-nav-btn-pages",
+        "vitrine-nav-btn-share"
       ],
       "children": [
         "ActionButton",
         "AlertTriangle",
+        "AnimatePresence",
         "ArrowLeft",
         "CatalogProduct",
         "Check",
+        "Coins",
         "Copy",
         "DrawerContainer",
         "EmptyStateCard",
         "FormulaTreeRenderer",
         "FormulaV9Document",
+        "HTMLDivElement",
         "HTMLElement",
+        "HTMLIFrameElement",
+        "HTMLInputElement",
+        "Layers",
         "MessageCircle",
         "Minus",
         "ModalContainer",
+        "Moon",
         "Plus",
         "Record",
         "Send",
@@ -2788,13 +3186,15 @@
         "StoreCartItem",
         "StoreCoupon",
         "StorePagesExpansionModal",
-        "StorefrontAiInspector",
-        "StorefrontPostGenWhatsappModal",
+        "Sun",
         "Tag",
         "Trash2",
         "X"
       ],
       "hooks": [
+        "useCallback",
+        "useCgStorefrontCompiler",
+        "useDocumentDarkMode",
         "useEffect",
         "useMemo",
         "useRef",
@@ -2803,94 +3203,110 @@
       ],
       "visualProfile": {
         "mainComponent": "CustomerStorefrontView",
-        "mainReturnLine": 212,
+        "mainReturnLine": 257,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
-        "heavyShadowCount": 2,
-        "drawerCount": 2,
+        "heavyShadowCount": 0,
+        "drawerCount": 4,
         "regions": [
           {
-            "kind": "drawer_or_modal",
+            "kind": "nav_tabs",
             "range": [
-              216,
-              306
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              833,
-              923
+              841,
+              931
             ],
             "testIds": [
+              "vitrine-left-nav",
+              "storefront-back-admin-btn",
+              "vitrine-nav-btn-pages",
               "open-expansion-modal-btn",
-              "open-ai-inspector-btn",
-              "owner-preview-simulated-badge",
-              "owner-preview-open-orders-btn",
-              "storefront-wa-direct-banner",
-              "storefront-wa-direct-link"
+              "vitrine-nav-btn-share",
+              "storefront-tokens-pill-btn"
             ]
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              967,
-              1057
+              287,
+              377
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              790,
+              880
             ],
             "testIds": [
-              "storefront-floating-bag-bar"
+              "tela-40-v5-storefront",
+              "vitrine-left-nav",
+              "storefront-back-admin-btn",
+              "vitrine-nav-btn-pages"
             ]
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              1141,
-              1231
+              888,
+              978
             ],
             "testIds": [
-              "cart-free-shipping-badge",
-              "cart-coupon-discount-row",
-              "cart-pix-discount-row",
-              "cart-checkout-error-card",
-              "cart-grand-total"
+              "vitrine-nav-btn-share",
+              "storefront-tokens-pill-btn",
+              "storefront-theme-toggle-btn",
+              "vitrine-docked-backdrop"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              983,
+              1073
+            ],
+            "testIds": [
+              "storefront-floating-top-pill",
+              "owner-preview-copy-link",
+              "storefront-wa-direct-banner"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              282,
-              372
+              359,
+              449
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              477,
-              567
+              554,
+              644
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              593,
-              683
+              670,
+              760
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              947,
-              1037
+              769,
+              859
             ],
             "testIds": [
-              "storefront-floating-bag-bar"
+              "tela-40-v5-storefront",
+              "vitrine-left-nav",
+              "storefront-back-admin-btn"
             ]
           }
         ]
@@ -2898,10 +3314,11 @@
     },
     "src/components/views/storefront/DynamicBriefQuestionsModal.tsx": {
       "cell": "storefront",
-      "lines": 332,
+      "lines": 432,
       "testIds": [
         "brief-confirm-release-btn",
         "brief-next-btn",
+        "brief-skip-btn",
         "brief-source-badge",
         "dynamic-brief-questions-modal"
       ],
@@ -2909,6 +3326,7 @@
         "AnimatePresence",
         "ArrowLeft",
         "ArrowRight",
+        "AsymptoticProgressBar",
         "Check",
         "LazyMotion",
         "Record",
@@ -2921,7 +3339,7 @@
       ],
       "visualProfile": {
         "mainComponent": "DynamicBriefQuestionsModal",
-        "mainReturnLine": 113,
+        "mainReturnLine": 163,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
@@ -2933,19 +3351,32 @@
           {
             "kind": "list_or_grid",
             "range": [
-              180,
-              270
+              234,
+              324
             ],
             "testIds": []
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              329,
+              419
+            ],
+            "testIds": [
+              "brief-skip-btn",
+              "brief-next-btn",
+              "brief-confirm-release-btn"
+            ]
           }
         ]
       }
     },
     "src/components/views/storefront/EditorialStoreControlView.tsx": {
       "cell": "storefront",
-      "lines": 1322,
+      "lines": 1450,
       "testIds": [
         "dock-filter-toggle",
+        "dock-import-xlsx-btn",
         "dock-library-btn",
         "dock-new-product-btn",
         "dock-search-trigger",
@@ -2959,13 +3390,15 @@
         "editorial-empty-grid",
         "editorial-hero-cta",
         "editorial-hero-strip",
+        "editorial-logo-file-input",
+        "editorial-logo-upload-btn",
         "editorial-metric-cliques",
-        "editorial-metric-pedidos",
         "editorial-metric-visitas",
         "editorial-multipage-control-panel",
         "editorial-open-library-btn",
         "editorial-post-onboarding-suggestions",
         "editorial-product-grid",
+        "editorial-refresh-publish-btn",
         "editorial-simulate-order-btn",
         "editorial-store-status",
         "editorial-store-title",
@@ -2977,6 +3410,7 @@
         "CatalogProduct",
         "Download",
         "EditorialCatalogFilter",
+        "FileSpreadsheet",
         "FloatingTopPill",
         "FolderOpen",
         "HTMLInputElement",
@@ -2989,6 +3423,7 @@
         "Plus",
         "ProductEditorDrawer",
         "React",
+        "RefreshCw",
         "Search",
         "ShoppingBag",
         "Sparkles",
@@ -2998,6 +3433,7 @@
       ],
       "hooks": [
         "useCallback",
+        "useCgStorefrontCompiler",
         "useEffect",
         "useMemo",
         "useState",
@@ -3005,16 +3441,16 @@
       ],
       "visualProfile": {
         "mainComponent": "EditorialStoreControlView",
-        "mainReturnLine": 252,
+        "mainReturnLine": 336,
         "headerRange": [
-          646,
-          715
+          732,
+          801
         ],
         "hasFontSerif": true,
         "hasEditorialCanvas": true,
         "gradientLines": [
-          996,
-          1002
+          1120,
+          1126
         ],
         "blurCount": 0,
         "heavyShadowCount": 0,
@@ -3023,32 +3459,42 @@
           {
             "kind": "header",
             "range": [
-              646,
-              736
+              732,
+              822
             ],
             "testIds": [
               "editorial-hero-strip",
+              "editorial-logo-file-input",
+              "editorial-logo-upload-btn",
               "editorial-store-title-input",
               "editorial-store-title",
-              "editorial-store-status",
-              "editorial-metric-visitas",
-              "editorial-metric-cliques",
-              "editorial-metric-pedidos"
+              "editorial-store-status"
             ]
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              414,
-              504
+              498,
+              588
             ],
             "testIds": []
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              862,
-              952
+              646,
+              736
+            ],
+            "testIds": [
+              "store-editorial-view",
+              "editorial-hero-strip"
+            ]
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              984,
+              1074
             ],
             "testIds": [
               "editorial-simulate-order-btn",
@@ -3061,35 +3507,29 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              1116,
-              1206
+              1207,
+              1297
             ],
             "testIds": [
+              "dock-new-product-btn",
+              "editorial-cmd-dialog",
               "editorial-cmd-input",
               "editorial-cmd-list"
             ]
           },
           {
-            "kind": "drawer_or_modal",
+            "kind": "list_or_grid",
             "range": [
-              1253,
-              1322
+              368,
+              458
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              284,
-              374
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              815,
-              905
+              937,
+              1027
             ],
             "testIds": [
               "editorial-multipage-control-panel",
@@ -3102,16 +3542,16 @@
           {
             "kind": "list_or_grid",
             "range": [
-              950,
-              1040
+              1072,
+              1162
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1159,
-              1249
+              1294,
+              1384
             ],
             "testIds": []
           }
@@ -3313,7 +3753,7 @@
     },
     "src/components/views/storefront/ProductEditorDrawer.tsx": {
       "cell": "storefront",
-      "lines": 915,
+      "lines": 920,
       "testIds": [
         "drawer-focal-point-box",
         "drawer-focal-point-reticle",
@@ -3344,7 +3784,7 @@
       ],
       "visualProfile": {
         "mainComponent": "ProductEditorDrawer",
-        "mainReturnLine": 398,
+        "mainReturnLine": 404,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -3356,8 +3796,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              400,
-              490
+              406,
+              496
             ],
             "testIds": [
               "drawer-focal-point-box"
@@ -3366,32 +3806,32 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              902,
-              915
+              907,
+              920
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              577,
-              667
+              583,
+              673
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              730,
-              820
+              735,
+              825
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              843,
-              915
+              848,
+              920
             ],
             "testIds": []
           }
@@ -3435,7 +3875,7 @@
     },
     "src/components/views/storefront/ReferenceComponentsPack.tsx": {
       "cell": "storefront",
-      "lines": 2323,
+      "lines": 2320,
       "testIds": [],
       "children": [
         "ArrowRight",
@@ -3454,11 +3894,12 @@
       ],
       "hooks": [
         "useEffect",
-        "useState"
+        "useState",
+        "useVisibilityAwareInterval"
       ],
       "visualProfile": {
         "mainComponent": "CalendarDeliverySlotsBand",
-        "mainReturnLine": 2275,
+        "mainReturnLine": 2272,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
@@ -3470,8 +3911,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              2289,
-              2323
+              2286,
+              2320
             ],
             "testIds": []
           }
@@ -3480,7 +3921,7 @@
     },
     "src/components/views/storefront/StorePagesExpansionModal.tsx": {
       "cell": "storefront",
-      "lines": 386,
+      "lines": 417,
       "testIds": [
         "expansion-402-banner",
         "expansion-continue-btn",
@@ -3492,6 +3933,7 @@
         "AnimatePresence",
         "ArrowLeft",
         "ArrowRight",
+        "AsymptoticProgressBar",
         "BriefQuestionsJson",
         "Check",
         "DynamicBriefQuestionsModal",
@@ -3507,7 +3949,7 @@
       ],
       "visualProfile": {
         "mainComponent": "StorePagesExpansionModal",
-        "mainReturnLine": 169,
+        "mainReturnLine": 171,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -3519,16 +3961,16 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              374,
-              386
+              405,
+              417
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              236,
-              326
+              267,
+              357
             ],
             "testIds": []
           }
@@ -3537,7 +3979,7 @@
     },
     "src/components/views/storefront/StorefrontAiInspector.tsx": {
       "cell": "storefront",
-      "lines": 2131,
+      "lines": 1734,
       "testIds": [
         "ai-add-hotspot-btn",
         "ai-group-mode-only-selected",
@@ -3568,11 +4010,10 @@
       "children": [
         "AnimatePresence",
         "ArrowDown",
-        "ArrowUUpLeft",
         "ArrowUp",
         "Check",
         "Crosshair",
-        "EyeSlash",
+        "EyeOff",
         "FormulaV9Document",
         "HTMLElement",
         "HTMLInputElement",
@@ -3582,10 +4023,11 @@
         "NodeStylesConfig",
         "React",
         "Record",
-        "Sparkle",
+        "Sparkles",
         "TargetRect",
-        "Trash",
-        "UploadSimple",
+        "Trash2",
+        "Undo2",
+        "Upload",
         "X"
       ],
       "hooks": [
@@ -3595,12 +4037,12 @@
       ],
       "visualProfile": {
         "mainComponent": "StorefrontAiInspector",
-        "mainReturnLine": 499,
+        "mainReturnLine": 102,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
         "gradientLines": [
-          1228
+          831
         ],
         "blurCount": 0,
         "heavyShadowCount": 0,
@@ -3609,63 +4051,32 @@
           {
             "kind": "list_or_grid",
             "range": [
-              694,
-              784
+              297,
+              387
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              802,
-              892
+              405,
+              495
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              897,
-              987
+              500,
+              590
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1071,
-              1161
-            ],
-            "testIds": []
-          }
-        ]
-      }
-    },
-    "src/components/views/storefront/StorefrontPostGenWhatsappModal.tsx": {
-      "cell": "whatsapp",
-      "lines": 31,
-      "testIds": [],
-      "children": [
-        "BusinessProfile",
-        "WhatsappFlowCenterModal"
-      ],
-      "hooks": [],
-      "visualProfile": {
-        "mainComponent": "StorefrontPostGenWhatsappModal",
-        "mainReturnLine": 22,
-        "headerRange": null,
-        "hasFontSerif": false,
-        "hasEditorialCanvas": false,
-        "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 0,
-        "drawerCount": 0,
-        "regions": [
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              23,
-              31
+              674,
+              764
             ],
             "testIds": []
           }
@@ -3674,62 +4085,92 @@
     },
     "src/components/views/storefront/UniversalCatalogXlsxModal.tsx": {
       "cell": "spreadsheet",
-      "lines": 658,
+      "lines": 934,
       "testIds": [
+        "catalog-100-enrich-panel",
+        "catalog-conflicts-panel",
+        "enrich-catalog-100-btn",
         "import-standardized-products-btn",
+        "ingest-multi-xlsx-btn",
         "load-complex-xlsx-sample-btn",
+        "load-multi-xlsx-sample-btn",
+        "multi-xlsx-queue-panel",
         "tela-08-xls-universal-modal",
         "xlsx-catalog-upload-input"
       ],
       "children": [
+        "AlertTriangle",
         "ArrowRight",
         "CheckCircle2",
         "Download",
         "FileSpreadsheet",
         "HTMLInputElement",
+        "RotateCcw",
         "Sparkles",
         "TransformCatalogResponse",
+        "Trash2",
         "Upload",
         "X"
       ],
       "hooks": [
         "useEffect",
+        "useMultiSpreadsheetQueue",
         "useState"
       ],
       "visualProfile": {
         "mainComponent": "UniversalCatalogXlsxModal",
-        "mainReturnLine": 324,
+        "mainReturnLine": 401,
         "headerRange": [
-          457,
-          526
+          573,
+          642
         ],
         "hasFontSerif": false,
-        "hasEditorialCanvas": false,
+        "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
-        "heavyShadowCount": 0,
+        "heavyShadowCount": 1,
         "drawerCount": 0,
         "regions": [
           {
             "kind": "header",
             "range": [
-              457,
-              547
+              573,
+              663
             ],
             "testIds": [
               "xlsx-catalog-upload-input",
-              "load-complex-xlsx-sample-btn"
+              "load-complex-xlsx-sample-btn",
+              "load-multi-xlsx-sample-btn"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              612,
-              658
+              514,
+              604
             ],
             "testIds": [
-              "import-standardized-products-btn"
+              "tela-08-xls-universal-modal"
             ]
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              695,
+              785
+            ],
+            "testIds": [
+              "catalog-conflicts-panel",
+              "catalog-100-enrich-panel"
+            ]
+          },
+          {
+            "kind": "list_or_grid",
+            "range": [
+              810,
+              900
+            ],
+            "testIds": []
           }
         ]
       }
@@ -3909,8 +4350,8 @@
           {
             "kind": "drawer_or_modal",
             "range": [
-              656,
-              746
+              654,
+              744
             ],
             "testIds": []
           },
@@ -3955,8 +4396,8 @@
           {
             "kind": "list_or_grid",
             "range": [
-              911,
-              1001
+              909,
+              999
             ],
             "testIds": []
           },
@@ -4053,39 +4494,21 @@
         ]
       }
     },
-    "src/components/views/whatsapp/QuickRepliesSection.tsx": {
+    "src/components/views/whatsapp/LibraryPanel.tsx": {
       "cell": "whatsapp",
-      "lines": 772,
+      "lines": 82,
       "testIds": [],
       "children": [
-        "ActionButton",
-        "BusinessProfile",
-        "Check",
-        "Copy",
-        "EmptyStateCard",
-        "HTMLTextAreaElement",
-        "MessageSquareText",
-        "ModalContainer",
-        "NormalizedQuickReply",
-        "Pencil",
-        "Plus",
-        "QuickReplyTemplate",
-        "ReturnType",
-        "Search",
-        "SkeletonBlock",
-        "Trash2",
-        "WhatsappMessageFlowsPanel"
+        "Flow"
       ],
       "hooks": [
         "useCallback",
         "useEffect",
-        "useMemo",
-        "useState",
-        "useToast"
+        "useState"
       ],
       "visualProfile": {
-        "mainComponent": "QuickRepliesSection",
-        "mainReturnLine": 264,
+        "mainComponent": "LibraryPanel",
+        "mainReturnLine": 50,
         "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": false,
@@ -4095,26 +4518,10 @@
         "drawerCount": 0,
         "regions": [
           {
-            "kind": "drawer_or_modal",
-            "range": [
-              655,
-              745
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              768,
-              772
-            ],
-            "testIds": []
-          },
-          {
             "kind": "list_or_grid",
             "range": [
-              276,
-              366
+              59,
+              82
             ],
             "testIds": []
           }
@@ -4123,89 +4530,80 @@
     },
     "src/components/views/whatsapp/WhatsAppConnectionView.tsx": {
       "cell": "whatsapp",
-      "lines": 1984,
+      "lines": 1987,
       "testIds": [
         "recheck-wpp-ai-connection",
         "save-wpp-ai-instructions",
         "upload-wpp-ai-file-btn",
-        "wpp-ai-brain-collapse-btn",
         "wpp-ai-connection-pill",
+        "wpp-ai-enabled-toggle",
         "wpp-ai-single-prompt",
+        "wpp-antiban-enabled-toggle",
+        "wpp-antiban-max15s",
+        "wpp-antiban-max60s",
+        "wpp-antiban-panel",
         "wpp-antiban-preqr-checks",
+        "wpp-antiban-save-btn",
         "wpp-auto-repair-btn",
-        "wpp-autonomy-accordion-panel",
-        "wpp-autonomy-accordion-toggle",
-        "wpp-channel-section",
-        "wpp-conciseness-bar",
-        "wpp-desktop-live-responder-status",
-        "wpp-docs-drawer-panel",
-        "wpp-drawer-docs-btn",
-        "wpp-drawer-human-queue-btn",
-        "wpp-drawer-quick-replies-btn",
+        "wpp-connection-status-modal",
+        "wpp-docked-modal-backdrop",
+        "wpp-docked-modal-close",
         "wpp-fullscreen-toggle-btn",
-        "wpp-human-queue-drawer-panel",
-        "wpp-mode-real-btn",
-        "wpp-mode-simulator-btn",
-        "wpp-quick-replies-drawer-panel",
+        "wpp-human-queue-drawer",
+        "wpp-library-dropzone",
         "wpp-real-preview-frame",
-        "wpp-refresh-queue-btn",
-        "wpp-resume-ai-btn",
         "wpp-safe-test-amber-banner",
         "wpp-safe-test-mode-toggle",
         "wpp-sim-audio-btn",
         "wpp-sim-audio-fallback",
-        "wpp-sim-audio-invalid-btn",
         "wpp-sim-audio-transcript",
-        "wpp-sim-media-card",
-        "wpp-sim-order-badge",
+        "wpp-sim-image-btn",
+        "wpp-sim-image-input",
+        "wpp-sim-reply-audio",
+        "wpp-sim-reply-audio-wrap",
         "wpp-sim-retest-btn",
-        "wpp-sim-scenario-address",
-        "wpp-sim-scenario-pix",
-        "wpp-sim-shield-badge",
-        "wpp-sim-sku-default",
         "wpp-sofia-live-tester",
         "wpp-sofia-test-input",
         "wpp-sofia-test-output",
         "wpp-sofia-test-send",
         "wpp-sound-mute-toggle",
-        "wpp-turn-off-safe-mode-btn"
+        "wpp-turn-off-safe-mode-btn",
+        "wpp-voice-reply-toggle"
       ],
       "children": [
         "ActionButton",
+        "AnimatePresence",
         "Bot",
         "CheckCircle2",
-        "ChevronDown",
         "DisconnectConfirmModal",
+        "Exclude",
         "FileText",
-        "FolderClosed",
         "HTMLDivElement",
         "HTMLInputElement",
+        "HeaderIcon",
+        "ImagePlus",
+        "LibraryPanel",
         "LocalKnowledgeFile",
         "Maximize2",
         "Mic",
         "Minimize2",
         "Paperclip",
-        "QuickRepliesSection",
         "RealWhatsAppWeb",
         "RefreshCw",
         "RotateCcw",
         "Save",
         "ShieldCheck",
         "SkeletonBlock",
-        "Sparkles",
         "Trash2",
         "Undo2",
         "Unplug",
         "UserCheck",
-        "Users",
         "Volume2",
         "VolumeX",
         "WhatsappDadosResponse",
         "WhatsappRuntimeStatus",
-        "Wifi",
-        "WifiOff",
         "Wrench",
-        "Zap"
+        "X"
       ],
       "hooks": [
         "useCallback",
@@ -4219,399 +4617,103 @@
       ],
       "visualProfile": {
         "mainComponent": "WhatsAppConnectionView",
-        "mainReturnLine": 212,
-        "headerRange": [
-          965,
-          1034
-        ],
+        "mainReturnLine": 184,
+        "headerRange": null,
         "hasFontSerif": false,
         "hasEditorialCanvas": true,
         "gradientLines": [],
         "blurCount": 0,
-        "heavyShadowCount": 1,
-        "drawerCount": 36,
+        "heavyShadowCount": 0,
+        "drawerCount": 1,
         "regions": [
           {
-            "kind": "header",
+            "kind": "drawer_or_modal",
             "range": [
-              965,
-              1055
+              185,
+              275
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              915,
+              1005
+            ],
+            "testIds": []
+          },
+          {
+            "kind": "drawer_or_modal",
+            "range": [
+              1084,
+              1174
             ],
             "testIds": [
-              "wpp-ai-connection-pill",
-              "wpp-sound-mute-toggle"
+              "wpp-safe-test-amber-banner",
+              "wpp-turn-off-safe-mode-btn",
+              "wpp-docked-modal-backdrop",
+              "wpp-docked-modal-close"
             ]
           },
           {
             "kind": "drawer_or_modal",
             "range": [
-              811,
-              901
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              1043,
-              1133
+              1177,
+              1267
             ],
             "testIds": [
-              "wpp-drawer-human-queue-btn",
-              "wpp-drawer-quick-replies-btn",
-              "wpp-drawer-docs-btn",
-              "wpp-human-queue-drawer-panel"
-            ]
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              1146,
-              1236
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              1280,
-              1370
-            ],
-            "testIds": [
-              "wpp-quick-replies-drawer-panel",
-              "wpp-docs-drawer-panel",
-              "upload-wpp-ai-file-btn"
-            ]
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              345,
-              435
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              1161,
-              1251
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              1363,
-              1453
-            ],
-            "testIds": [
-              "wpp-ai-brain-collapse-btn",
+              "wpp-ai-enabled-toggle",
+              "wpp-voice-reply-toggle",
               "wpp-safe-test-mode-toggle"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              1559,
-              1649
-            ],
-            "testIds": [
-              "wpp-channel-section",
-              "wpp-mode-simulator-btn",
-              "wpp-mode-real-btn",
-              "wpp-auto-repair-btn",
-              "wpp-fullscreen-toggle-btn"
-            ]
-          }
-        ]
-      }
-    },
-    "src/components/views/whatsapp/WhatsappFakeChatSimulator.tsx": {
-      "cell": "whatsapp",
-      "lines": 301,
-      "testIds": [
-        "fake-chat-approve-flow-btn",
-        "fake-chat-bubble-customer",
-        "fake-chat-bubble-sofia-0",
-        "fake-chat-bubble-sofia-1",
-        "fake-chat-instant-btn",
-        "fake-chat-restart-btn",
-        "fake-chat-typing-indicator",
-        "wpp-fake-chat-simulator"
-      ],
-      "children": [
-        "ArrowCounterClockwise",
-        "ArrowLeft",
-        "Check",
-        "CheckFat",
-        "DotsThreeVertical",
-        "PaperPlaneRight",
-        "Phone",
-        "Play",
-        "Smiley",
-        "VideoCamera"
-      ],
-      "hooks": [
-        "useEffect"
-      ],
-      "visualProfile": {
-        "mainComponent": "WhatsappFakeChatSimulator",
-        "mainReturnLine": 69,
-        "headerRange": null,
-        "hasFontSerif": false,
-        "hasEditorialCanvas": false,
-        "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 0,
-        "drawerCount": 0,
-        "regions": []
-      }
-    },
-    "src/components/views/whatsapp/WhatsappFlowCenterModal.tsx": {
-      "cell": "whatsapp",
-      "lines": 588,
-      "testIds": [
-        "center-flow-done-btn",
-        "close-center-flow-modal-btn",
-        "save-new-center-rule-btn",
-        "tab-center-create",
-        "tab-center-map",
-        "tab-center-simulator",
-        "whatsapp-flow-center-modal"
-      ],
-      "children": [
-        "AnimatePresence",
-        "BusinessProfile",
-        "ChatCircleDots",
-        "CheckCircle",
-        "DeviceMobile",
-        "FlowArrow",
-        "PencilSimple",
-        "Play",
-        "Plus",
-        "Sparkle",
-        "WhatsappFakeChatSimulator",
-        "WhatsappMessageFlow",
-        "X"
-      ],
-      "hooks": [
-        "useEffect",
-        "useState",
-        "useToast"
-      ],
-      "visualProfile": {
-        "mainComponent": "WhatsappFlowCenterModal",
-        "mainReturnLine": 71,
-        "headerRange": null,
-        "hasFontSerif": false,
-        "hasEditorialCanvas": false,
-        "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 1,
-        "drawerCount": 0,
-        "regions": [
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              181,
-              271
-            ],
-            "testIds": [
-              "tab-center-simulator",
-              "tab-center-map",
-              "tab-center-create",
-              "close-center-flow-modal-btn"
-            ]
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              567,
-              588
-            ],
-            "testIds": [
-              "center-flow-done-btn"
-            ]
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              93,
-              183
-            ],
-            "testIds": [
-              "whatsapp-flow-center-modal"
-            ]
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              277,
-              367
+              424,
+              514
             ],
             "testIds": []
           },
           {
             "kind": "list_or_grid",
             "range": [
-              419,
-              509
-            ],
-            "testIds": []
-          }
-        ]
-      }
-    },
-    "src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx": {
-      "cell": "whatsapp",
-      "lines": 607,
-      "testIds": [
-        "open-center-flow-modal-btn",
-        "whatsapp-message-flows-panel",
-        "wpp-create-custom-flow-btn",
-        "wpp-flow-approve-btn",
-        "wpp-flow-delete-btn",
-        "wpp-flow-detail-card",
-        "wpp-generate-more-flows-btn",
-        "wpp-open-center-modal-btn",
-        "wpp-save-custom-flow-btn",
-        "wpp-simulate-fake-chat-btn"
-      ],
-      "children": [
-        "BusinessProfile",
-        "ChatCircleDots",
-        "Check",
-        "DeviceMobile",
-        "Eye",
-        "PencilSimple",
-        "Plus",
-        "Sparkle",
-        "Trash",
-        "WhatsappFakeChatSimulator",
-        "WhatsappFlowCenterModal",
-        "WhatsappMessageFlow",
-        "X"
-      ],
-      "hooks": [
-        "useEffect",
-        "useState",
-        "useToast"
-      ],
-      "visualProfile": {
-        "mainComponent": "WhatsappMessageFlowsPanel",
-        "mainReturnLine": 74,
-        "headerRange": null,
-        "hasFontSerif": false,
-        "hasEditorialCanvas": false,
-        "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 0,
-        "drawerCount": 0,
-        "regions": [
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              256,
-              346
+              1300,
+              1390
             ],
             "testIds": [
-              "wpp-create-custom-flow-btn",
-              "wpp-generate-more-flows-btn"
-            ]
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              476,
-              566
-            ],
-            "testIds": [
-              "wpp-flow-delete-btn"
-            ]
-          },
-          {
-            "kind": "drawer_or_modal",
-            "range": [
-              597,
-              607
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              115,
-              205
-            ],
-            "testIds": []
-          },
-          {
-            "kind": "list_or_grid",
-            "range": [
-              387,
-              477
-            ],
-            "testIds": [
-              "wpp-flow-detail-card",
-              "wpp-simulate-fake-chat-btn",
-              "wpp-open-center-modal-btn"
+              "save-wpp-ai-instructions",
+              "wpp-antiban-panel",
+              "wpp-antiban-enabled-toggle"
             ]
           },
           {
             "kind": "list_or_grid",
             "range": [
-              486,
-              576
+              1532,
+              1622
             ],
             "testIds": [
-              "wpp-flow-delete-btn",
-              "wpp-flow-approve-btn"
+              "wpp-sim-audio-btn",
+              "wpp-sim-image-btn",
+              "wpp-sofia-test-input",
+              "wpp-sofia-test-send",
+              "wpp-sim-audio-transcript",
+              "wpp-sim-audio-fallback",
+              "wpp-sofia-test-output"
             ]
-          }
-        ]
-      }
-    },
-    "src/components/views/whatsapp/WhatsappPersistentVisualizer.tsx": {
-      "cell": "whatsapp",
-      "lines": 288,
-      "testIds": [
-        "wpp-global-visualizer-panel",
-        "wpp-global-visualizer-pill"
-      ],
-      "children": [
-        "Activity",
-        "ChevronDown",
-        "ExternalLink",
-        "ImageIcon",
-        "MessageSquare",
-        "PersistedRuntimeSnapshot",
-        "Power",
-        "ShieldAlert",
-        "WebviewResponderStatus"
-      ],
-      "hooks": [
-        "useEffect",
-        "useState"
-      ],
-      "visualProfile": {
-        "mainComponent": "WhatsappPersistentVisualizer",
-        "mainReturnLine": 87,
-        "headerRange": null,
-        "hasFontSerif": false,
-        "hasEditorialCanvas": false,
-        "gradientLines": [],
-        "blurCount": 0,
-        "heavyShadowCount": 0,
-        "drawerCount": 0,
-        "regions": [
+          },
           {
             "kind": "list_or_grid",
             "range": [
-              232,
-              288
+              1640,
+              1730
             ],
-            "testIds": []
+            "testIds": [
+              "wpp-sim-reply-audio-wrap",
+              "wpp-sim-reply-audio",
+              "wpp-human-queue-drawer"
+            ]
           }
         ]
       }

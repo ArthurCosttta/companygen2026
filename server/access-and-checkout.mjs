@@ -77,6 +77,7 @@ export function normalizeAccessCodeKey(raw) {
   return upper;
 }
 
+let cachedLocalShowcaseSecret = '';
 function getLocalShowcaseHmacSecret() {
   if (process.env.CG_SHOWCASE_HMAC_SECRET) {
     return process.env.CG_SHOWCASE_HMAC_SECRET;
@@ -84,9 +85,12 @@ function getLocalShowcaseHmacSecret() {
   if (process.env.NODE_ENV === 'production') {
     return EPHEMERAL_SHOWCASE_SECRET;
   }
-  return createHash('sha256')
-    .update(`companygen-local-showcase:${process.cwd()}:${process.env.GLM_API_KEY || 'dev-salt'}`)
-    .digest('hex');
+  if (!cachedLocalShowcaseSecret) {
+    cachedLocalShowcaseSecret = createHash('sha256')
+      .update(`companygen-local-showcase:${process.cwd()}:${process.env.CG_SHOWCASE_HMAC_SECRET || 'dev-salt'}`)
+      .digest('hex');
+  }
+  return cachedLocalShowcaseSecret;
 }
 
 export function isLocalShowcaseEnabled() {
@@ -949,6 +953,10 @@ export async function debitCredits({
     const rawLedger = await readJsonFile(ledgerPath, []);
     const ledger = Array.isArray(rawLedger) ? [...rawLedger] : [];
     const balanceBefore = ledger.length > 0 ? Math.max(0, roundCredits(ledger[ledger.length - 1]?.balance_after || 0)) : 0;
+    if (metadata?.referenceId) {
+      const existing = ledger.find((row) => row?.reference_id === metadata.referenceId && Number(row?.delta || 0) < 0);
+      if (existing) return { ok: true, debited: 0, balanceBefore, balanceAfter: balanceBefore, entry: existing, duplicate: true };
+    }
     if (balanceBefore + 1e-9 < cost) {
       return {
         ok: false,

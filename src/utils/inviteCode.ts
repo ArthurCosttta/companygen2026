@@ -26,7 +26,7 @@ export function normalizeInviteCodeInput(raw: string): string {
   // Padrão 4-4-4 (AI10-XXXX-XXXX)
   if (clean.length <= 8) return `${clean.slice(0, 4)}-${clean.slice(4, 8)}`;
   if (clean.length <= 12) return `${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
-  return `${clean.slice(0, 4)}-${clean.slice(4, 9)}-${clean.slice(9, 13)}`;
+  return `${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
 }
 
 export function buildAccessCreditsSummary(credits: number): string {

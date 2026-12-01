@@ -1,0 +1,18 @@
+container: src/components/views/onboarding
+domain: onboarding
+purpose: "Fluxo inicial (ignicao), configuracao do perfil da marca/nicho, sintese IA da loja e selecao pre-build de paginas."
+owns_state:
+  - draft:onboarding_store_profile
+entrypoints:
+  OnboardingIgnitionView.tsx: "Wizard principal de criacao da loja com timers via useVisibilityAwareInterval"
+  OnboardingSynthesisStage.tsx: "Etapa visual de sintese/geracao com progresso via useVisibilityAwareInterval"
+  PreBuildPagesCartStep.tsx: "Selecao de paginas/blocos antes da compilacao da vitrine"
+  OnboardingModals.tsx: "Modais auxiliares do onboarding (ajuda, reset, preview)"
+  onboarding-niche-presets.ts: "Presets iniciais de nicho, secoes e tom de voz"
+  onboarding-helpers.ts: "Funcoes puras de validacao de convite, briefing e paletas"
+  index.ts: "Barrel export da view onboarding"
+invariants:
+  - "Timers de animacao/progresso devem usar useVisibilityAwareInterval (nunca vazar intervalo quando aba oculta)"
+verify:
+  - "npm run typecheck"
+  - "npm run build"

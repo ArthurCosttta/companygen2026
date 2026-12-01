@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { CheckCircle2, ImagePlus, LifeBuoy, Send, Trash2 } from 'lucide-react';
 import { ActionButton } from './ActionButton';
+import { getOrCreateSessionId, getTelemetrySnapshot } from '@/utils/crash-telemetry';
 import { ModalContainer } from './ModalContainer';
 import { useToast } from './ToastProvider';
 import { authenticatedFetch } from '@/services/supabase-client';
@@ -169,6 +170,7 @@ export function SupportTicketModal({
 
     setSending(true);
     try {
+      const telemetrySnapshot = getTelemetrySnapshot();
       const res = await authenticatedFetch(
         '/api/support/tickets',
         {
@@ -181,9 +183,12 @@ export function SupportTicketModal({
             storeName: storeName || '',
             attachmentDataUrl: attachmentDataUrl || undefined,
             contextMeta: {
+              sessionId: telemetrySnapshot.sessionId,
               route: typeof window !== 'undefined' ? window.location.pathname : '',
               viewport: typeof window !== 'undefined' ? `${window.innerWidth}x${window.innerHeight}` : '',
               hasAttachment: Boolean(attachmentDataUrl),
+              breadcrumbs: telemetrySnapshot.breadcrumbs.slice(-25),
+              appContext: telemetrySnapshot.appContext,
             },
           }),
         },
@@ -229,6 +234,9 @@ export function SupportTicketModal({
           />
           <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-200">
             Descreva o que aconteceu na sua vitrine, WhatsApp ou saldo de créditos. O administrador acompanha todos os chamados em tempo real.
+            <span className="mt-1 block font-mono text-[11px] font-semibold text-[#0B4DB8]">
+              Código da sessão: {getOrCreateSessionId()}
+            </span>
           </p>
         </div>
 

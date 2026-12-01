@@ -1,7 +1,7 @@
 import { authenticatedFetch } from './supabase-client';
 import { workspaceUser } from './local-storage';
 import { normalizeSpreadsheetItemType } from '@/schemas/formula-v9.schema';
-import { parseUniversalSpreadsheet, parsePriceToCents as parseUniversalPriceCents } from '@/utils/xlsx-io';
+import { parseUniversalSpreadsheet, parseSpreadsheetPriceToCents } from '@/utils/xlsx-io';
 import {
   BusinessProfileSchema,
   createEmptyProfile,
@@ -420,7 +420,10 @@ function mapSpreadsheetSheetReactive(
   const colIdx = (...candidates: string[]) => headerNorm.findIndex((h) => candidates.some((c) => h.includes(c)));
   const iName = colIdx('nome', 'produto', 'name', 'titulo', 'mercadoria', 'cardapio', 'servico', 'item');
   const iSku = colIdx('sku', 'codigo', 'cod', 'ref');
-  const iPrice = colIdx('preco', 'valor', 'price', 'unit', 'venda');
+  const iPrice = (() => {
+    const saleIdx = colIdx('preco venda', 'preco de venda', 'valor venda', 'valor de venda');
+    return saleIdx >= 0 ? saleIdx : colIdx('preco', 'valor', 'price', 'unit', 'venda');
+  })();
   const iStock = colIdx('estoque', 'stock', 'qtd', 'quantidade');
   const iCat = colIdx('categoria', 'category', 'grupo', 'departamento');
   const iTypeExact = colIdx('tipo', 'type');
@@ -465,7 +468,7 @@ function mapSpreadsheetSheetReactive(
       iSku >= 0 ? row[iSku] : `ITEM-${String(products.length + 1).padStart(3, '0')}`,
     ).trim();
     const sku = skuRaw.toUpperCase().replace(/[^A-Z0-9_-]/g, '-') || `ITEM-${String(products.length + 1).padStart(3, '0')}`;
-    const priceCents = parseUniversalPriceCents(String(iPrice >= 0 ? row[iPrice] : '0'));
+    const priceCents = parseSpreadsheetPriceToCents(String(iPrice >= 0 ? row[iPrice] : '0'), iPrice >= 0 ? headers[iPrice] : '');
     const stockNum = Number.parseInt(
       String(iStock >= 0 ? row[iStock] : '20').replace(/\D/g, ''),
       10,

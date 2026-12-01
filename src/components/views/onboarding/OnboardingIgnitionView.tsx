@@ -10,7 +10,7 @@ import {
   ImagePlus,
   Loader2,
   LogOut,
-  MapPin,
+  Paperclip,
   Sparkles,
   Upload,
   X,
@@ -41,10 +41,12 @@ import {
   type ReactiveSpreadsheetParseResult,
 } from '@/services/profile-service';
 import { formatBrazilPhoneDisplay } from './onboarding-helpers';
+import { ReorderableTop5Cards } from './OnboardingMotionPrimitives';
+import { buildPipelineBrief, selectedPipelineExtraIds } from './buildPipelineBrief';
+import { uploadOnboardingCatalogPhoto } from './catalog-photo-upload';
 import { classifyBusinessArchetype } from '../../../../shared/formula-ir/spreadsheet-intelligence.mjs';
 import { recordTelemetryBreadcrumb, updateTelemetryAppContext } from '@/utils/crash-telemetry';
 import {
-  buildCatalogProductsFromNiche,
   buildDefaultSeedProductsForStore,
   detectPixKeyType,
   extractInstagramHandle,
@@ -113,6 +115,9 @@ export interface IgnitionSubmissionPayload {
   briefAnswers?: Record<string, unknown>;
   questionsJson?: BriefQuestionsJson | null;
   estimatedCredits?: number;
+  pipelineBrief?: ReturnType<typeof buildPipelineBrief>;
+  pipelineExtraIds?: string[];
+  pipelineInput?: Record<string, unknown>;
   marketingConcept?: {
     brandVoice: 'editorial_minimal' | 'warm_artisan' | 'bold_modern' | 'consultive_prestige';
     coreProductSku: string;
@@ -148,9 +153,18 @@ const QUESTION_LOADING_MESSAGES = [
   'Lendo sua planilha e produtos reais...',
   'Identificando categorias, preços e diferenciais da loja...',
   'Preparando recomendações de telas e seções exclusivas...',
-  'Organizando suas 5 perguntas personalizadas...',
+  'Preparando a configuração da sua loja...',
   'Quase pronto! Finalizando diagnóstico inicial da sua vitrine...',
 ];
+
+function questionContextKey(input: unknown): string {
+  const value = JSON.stringify(input);
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = Math.imul(hash ^ value.charCodeAt(index), 16777619);
+  }
+  return `${value.length}:${(hash >>> 0).toString(16)}`;
+}
 
 const DEFAULT_PLANNED_SECTIONS = [
   { id: 'hero', title: 'Capa de Destaque da Loja', role: 'Apresenta sua proposta e botão de ação' },
@@ -162,18 +176,26 @@ const DEFAULT_PLANNED_SECTIONS = [
 
 const DEFAULT_CART_EXTRA_PAGES: PreBuildRecommendedPage[] = [
   {
-    slug: 'ofertas-kits',
-    title: 'Combos & Ofertas Especiais',
-    description: 'Página focada em kits promocionais e ticket médio maior.',
+    slug: 'campanha_natal_presente',
+    title: 'Campanha de Natal & Vale-Presente',
+    description: 'Construtor de vale-presente com convite direto ao WhatsApp.',
+    campaignTheme: 'natal',
+    creditsCost: 3,
+    selected: false,
+  },
+  {
+    slug: 'combo_vip_upsell',
+    title: 'Combo VIP Upsell',
+    description: 'Comparativo entre compra avulsa e combo completo.',
     campaignTheme: 'evergreen',
     creditsCost: 3,
     selected: false,
   },
   {
-    slug: 'sobre-atendimento',
-    title: 'Sobre a Loja & Localização',
-    description: 'História da marca, horários Seg a Dom, endereço e canais diretos.',
-    campaignTheme: 'consultorio',
+    slug: 'oferta_entrada_downsell',
+    title: 'Oferta de Entrada Downsell',
+    description: 'Triagem rápida para começar com uma oferta acessível.',
+    campaignTheme: 'evergreen',
     creditsCost: 3,
     selected: false,
   },
@@ -209,7 +231,17 @@ export function OnboardingIgnitionView({
         phoneInput?: string;
         pixKey?: string;
         segmentDetected?: string;
-        step?: 1 | 2 | 3 | 4 | 5;
+        step?: number;
+        questionsJson?: BriefQuestionsJson | null;
+        questionsContextKey?: string;
+        briefAnswers?: Record<string, string | string[]>;
+        briefCustomTextNotes?: Record<string, string>;
+        confirmedCatalog?: CatalogProduct[] | null;
+        catalogReviewItems?: CatalogProduct[];
+        importedCatalog?: ImportedCatalogState | null;
+        cartPages?: PreBuildRecommendedPage[];
+        storefrontPhotoUrl?: string;
+        brandColors?: { primaryColor?: string; accentColor?: string; logoUrl?: string };
       }>(draftStorageKey),
     [draftStorageKey],
   );
@@ -217,15 +249,32 @@ export function OnboardingIgnitionView({
     Boolean(savedDraft?.storeInput || savedDraft?.businessDescription),
   );
 
-  // 1 (Loja & Planilha) -> 2 (Produtos & Objetivo) -> 3 (Endereço, Fachada, WhatsApp & Pix) -> 4 (5 Perguntas) -> 5 (Pré-Carrinho de Telas)
-  const [step, setStep] = React.useState<1 | 2 | 3 | 4 | 5>(1);
+  // Primeira tela (inclui confirmação do catálogo) -> cinco perguntas -> telas extras.
+  const [step, setStep] = React.useState<1 | 4 | 5>(() => {
+    if (initialValues?.questionsJson) return 5;
+    if (!savedDraft?.questionsJson) return 1;
+    return savedDraft.step === 4 || savedDraft.step === 5 ? savedDraft.step : 1;
+  });
   const [questionIndex, setQuestionIndex] = React.useState(0);
   const [loadingProgressPct, setLoadingProgressPct] = React.useState(8);
   const [loadingMessageIdx, setLoadingMessageIdx] = React.useState(0);
-  const [briefCustomTextNotes, setBriefCustomTextNotes] = React.useState<Record<string, string>>({});
+  const [briefCustomTextNotes, setBriefCustomTextNotes] = React.useState<Record<string, string>>(() => savedDraft?.briefCustomTextNotes || {});
+  const [aiDrawerOpen, setAiDrawerOpen] = React.useState(false);
+  const [aiDraftText, setAiDraftText] = React.useState('');
+  const [aiAttachmentName, setAiAttachmentName] = React.useState('');
+  const [aiAutofilling, setAiAutofilling] = React.useState(false);
+  React.useEffect(() => {
+    setAiDrawerOpen(false);
+    setAiDraftText('');
+    setAiAttachmentName('');
+  }, [questionIndex]);
   const [understandingSummary, setUnderstandingSummary] = React.useState<Record<string, unknown> | null>(null);
-  const [cartPages, setCartPages] = React.useState<PreBuildRecommendedPage[]>(DEFAULT_CART_EXTRA_PAGES);
-  const [includeAiArtPack, setIncludeAiArtPack] = React.useState(false);
+  const [cartPages, setCartPages] = React.useState<PreBuildRecommendedPage[]>(() =>
+    DEFAULT_CART_EXTRA_PAGES.map((page) => ({ ...page, selected: initialValues?.extraPages
+      ? initialValues.extraPages.some((selected) => selected.slug === page.slug)
+      : savedDraft?.cartPages?.find((saved) => saved.slug === page.slug)?.selected ?? page.selected })),
+  );
+  const includeAiArtPack = false;
 
   const [storeInput, setStoreInput] = React.useState<string>(() => {
     if (initialValues?.businessName) return initialValues.businessName;
@@ -243,16 +292,16 @@ export function OnboardingIgnitionView({
     () => initialValues?.address || savedDraft?.storeAddress || profile.business?.address?.trim() || '',
   );
   const [storefrontPhotoUrl, setStorefrontPhotoUrl] = React.useState<string>(
-    () => initialValues?.storefrontPhotoUrl || profile.brand?.storefrontPhotoUrl || '',
+    () => initialValues?.storefrontPhotoUrl || savedDraft?.storefrontPhotoUrl || profile.brand?.storefrontPhotoUrl || '',
   );
   const [brandColors, setBrandColors] = React.useState<{
     primaryColor?: string;
     accentColor?: string;
     logoUrl?: string;
   }>(() => ({
-    primaryColor: initialValues?.primaryColor || profile.brand?.primaryColor,
-    accentColor: initialValues?.accentColor || profile.brand?.accentColor,
-    logoUrl: initialValues?.logoUrl || profile.brand?.logoUrl,
+    primaryColor: initialValues?.primaryColor || savedDraft?.brandColors?.primaryColor || profile.brand?.primaryColor,
+    accentColor: initialValues?.accentColor || savedDraft?.brandColors?.accentColor || profile.brand?.accentColor,
+    logoUrl: initialValues?.logoUrl || savedDraft?.brandColors?.logoUrl || profile.brand?.logoUrl,
   }));
   const [instagramConnectedHandle, setInstagramConnectedHandle] = React.useState<string>(
     () => initialValues?.instagramHandle || profile.brand?.instagram || '',
@@ -273,15 +322,32 @@ export function OnboardingIgnitionView({
         products: initialValues.importedProducts,
       };
     }
-    if (profile.catalog?.products?.length) {
-      return {
-        label: `${profile.catalog.products.length} produtos do catálogo atual`,
-        sourceType: 'xlsx',
-        products: profile.catalog.products,
-      };
+    if (savedDraft?.importedCatalog && (savedDraft.storeInput === initialValues?.businessName || !initialValues?.businessName)) {
+      return savedDraft.importedCatalog;
+    }
+    const profileName = profile.business?.name?.trim() || '';
+    const requestedName = initialValues?.businessName || savedDraft?.storeInput || profileName;
+    if (profileName && requestedName === profileName && profile.catalog?.products?.length) {
+      return { label: `${profile.catalog.products.length} itens do catálogo atual`, sourceType: 'xlsx', products: profile.catalog.products };
     }
     return null;
   });
+  const [catalogReviewItems, setCatalogReviewItems] = React.useState<CatalogProduct[]>(() =>
+    initialValues?.importedProducts?.length ? initialValues.importedProducts
+      : savedDraft?.storeInput === (initialValues?.businessName || savedDraft?.storeInput)
+        ? savedDraft?.catalogReviewItems || savedDraft?.confirmedCatalog || savedDraft?.importedCatalog?.products || []
+        : []);
+  const [confirmedCatalog, setConfirmedCatalog] = React.useState<CatalogProduct[] | null>(() => {
+    if (initialValues?.importedProducts?.length) return initialValues.importedProducts;
+    return savedDraft?.storeInput === (initialValues?.businessName || savedDraft?.storeInput)
+      ? savedDraft?.confirmedCatalog || null : null;
+  });
+  const [newItemName, setNewItemName] = React.useState('');
+  const [newItemPrice, setNewItemPrice] = React.useState('');
+  const [catalogPhotoUploadingSku, setCatalogPhotoUploadingSku] = React.useState('');
+  React.useEffect(() => {
+    if (importedCatalog?.products?.length) setCatalogReviewItems(importedCatalog.products);
+  }, [importedCatalog]);
 
   const [phoneInput, setPhoneInput] = React.useState<string>(() => {
     const raw =
@@ -298,7 +364,6 @@ export function OnboardingIgnitionView({
 
   const [parsingFile, setParsingFile] = React.useState(false);
   const [analyzingInstagram, setAnalyzingInstagram] = React.useState(false);
-  const [assistingAi, setAssistingAi] = React.useState(false);
   const [loadingQuestions, setLoadingQuestions] = React.useState(false);
   const [questionsError, setQuestionsError] = React.useState('');
   const [submitting, setSubmitting] = React.useState(false);
@@ -310,11 +375,19 @@ export function OnboardingIgnitionView({
     detail: string;
   } | null>(null);
 
-  const [briefQuestionsJson, setBriefQuestionsJson] = React.useState<BriefQuestionsJson | null>(null);
-  const [briefAnswers, setBriefAnswers] = React.useState<Record<string, string | string[]>>({});
+  const [briefQuestionsJson, setBriefQuestionsJson] = React.useState<BriefQuestionsJson | null>(() => initialValues?.questionsJson || savedDraft?.questionsJson || null);
+  const [savedQuestionsContextKey, setSavedQuestionsContextKey] = React.useState(() => savedDraft?.questionsContextKey || '');
+  const [briefAnswers, setBriefAnswers] = React.useState<Record<string, string | string[]>>(() =>
+    Object.fromEntries(Object.entries(initialValues?.briefAnswers || savedDraft?.briefAnswers || {}).map(([key, value]) => [key, Array.isArray(value) ? value.map(String) : String(value ?? '')])),
+  );
   const [segmentDetected, setSegmentDetected] = React.useState<string>(
     () => profile.business?.segment || '',
   );
+  const [businessModel, setBusinessModel] = React.useState<'produtos' | 'servicos' | 'industria' | 'fornecedor'>(() => {
+    const bm = String(profile.business?.businessModel || '').toLowerCase();
+    if (bm === 'servicos' || bm === 'industria' || bm === 'fornecedor') return bm;
+    return 'produtos';
+  });
 
   const selectedPreset = React.useMemo(
     () => IGNITION_NICHE_PRESETS.find((p) => p.id === selectedNicheId),
@@ -325,10 +398,8 @@ export function OnboardingIgnitionView({
   const phoneIsValid = React.useMemo(() => isValidProductionPhone(phoneE164), [phoneE164]);
   const pixKeyType = React.useMemo(() => detectPixKeyType(pixKey), [pixKey]);
 
-  // Auto-save leve em localStorage para evitar perda de rascunho durante onboarding
-  useDraftAutoSave(
-    draftStorageKey,
-    {
+  // Evita reiniciar o debounce quando a tela renderiza sem mudar o rascunho.
+  const draftToSave = React.useMemo(() => ({
       storeInput,
       businessDescription,
       goalText,
@@ -336,7 +407,24 @@ export function OnboardingIgnitionView({
       phoneInput,
       pixKey,
       segmentDetected,
-    },
+      step,
+      questionsJson: briefQuestionsJson,
+      questionsContextKey: savedQuestionsContextKey,
+      briefAnswers,
+      briefCustomTextNotes,
+      confirmedCatalog,
+      catalogReviewItems,
+      importedCatalog,
+      cartPages,
+      storefrontPhotoUrl,
+      brandColors,
+    }), [storeInput, businessDescription, goalText, storeAddress, phoneInput, pixKey,
+      segmentDetected, step, briefQuestionsJson, savedQuestionsContextKey, briefAnswers,
+      briefCustomTextNotes, confirmedCatalog, catalogReviewItems, importedCatalog, cartPages,
+      storefrontPhotoUrl, brandColors]);
+  useDraftAutoSave(
+    draftStorageKey,
+    draftToSave,
     Boolean(storeInput.trim() || businessDescription.trim() || phoneInput.trim()),
   );
 
@@ -394,6 +482,7 @@ export function OnboardingIgnitionView({
         setPixKey(detail.pixKey.trim());
       }
       if (Array.isArray(detail.products) && detail.products.length > 0) {
+        setConfirmedCatalog(null);
         setImportedCatalog({
           label: `${detail.products.length} itens adicionados pela IA`,
           sourceType: 'xlsx',
@@ -557,6 +646,7 @@ export function OnboardingIgnitionView({
           );
         }
 
+        setConfirmedCatalog(null);
         setImportedCatalog({
           label: `${first.name} · ${normalized.length} ${normalized.length === 1 ? 'item' : 'itens'}`,
           sourceType: ext === 'csv' || ext === 'txt' ? 'csv' : 'xlsx',
@@ -579,6 +669,29 @@ export function OnboardingIgnitionView({
       }
 
       if (files.every((f) => f.type.startsWith('image/'))) {
+        if (catalogReviewItems.length > 0) {
+          const matched = files.map((file) => ({
+            file,
+            product: catalogReviewItems.find((item) => item.sku.toLowerCase() === file.name.replace(/\.[^.]+$/, '').toLowerCase()),
+          }));
+          const unmatched = matched.filter(({ product }) => !product).map(({ file }) => file.name);
+          if (unmatched.length > 0) {
+            showToast({ type: 'error', message: `Foto sem SKU correspondente: ${unmatched.slice(0, 3).join(', ')}. Nomeie como BB-001.png, por exemplo.` });
+            return;
+          }
+          const uploaded = new Map<string, string>();
+          for (const { file, product } of matched) {
+            if (!product) continue;
+            setCatalogPhotoUploadingSku(product.sku);
+            uploaded.set(product.sku, await uploadOnboardingCatalogPhoto({ file, ownerId, sku: product.sku }));
+          }
+          setCatalogReviewItems((previous) => previous.map((item) => uploaded.has(item.sku)
+            ? { ...item, imageUrl: uploaded.get(item.sku) || '', approvedAsset: true }
+            : item));
+          setConfirmedCatalog(null);
+          showToast({ type: 'success', message: `${uploaded.size} foto(s) associada(s) aos SKUs do catálogo.` });
+          return;
+        }
         const subset = files.slice(0, 10);
         const now = new Date().toISOString();
         const products: CatalogProduct[] = [];
@@ -608,6 +721,7 @@ export function OnboardingIgnitionView({
             updatedAt: now,
           });
         }
+        setConfirmedCatalog(null);
         setImportedCatalog({
           label: `${products.length} fotos reais carregadas`,
           sourceType: 'images',
@@ -621,6 +735,23 @@ export function OnboardingIgnitionView({
       showToast({ type: 'error', message: err instanceof Error ? err.message : 'Erro ao ler arquivo.' });
     } finally {
       setParsingFile(false);
+      setCatalogPhotoUploadingSku('');
+    }
+  };
+
+  const handleCatalogItemPhoto = async (file: File, sku: string) => {
+    setCatalogPhotoUploadingSku(sku);
+    try {
+      const imageUrl = await uploadOnboardingCatalogPhoto({ file, ownerId, sku });
+      setCatalogReviewItems((previous) => previous.map((item) => item.sku === sku
+        ? { ...item, imageUrl, approvedAsset: true }
+        : item));
+      setConfirmedCatalog(null);
+      showToast({ type: 'success', message: `Foto vinculada ao SKU ${sku}.` });
+    } catch (error) {
+      showToast({ type: 'error', message: error instanceof Error ? error.message : 'Não foi possível carregar a foto.' });
+    } finally {
+      setCatalogPhotoUploadingSku('');
     }
   };
 
@@ -666,114 +797,123 @@ export function OnboardingIgnitionView({
     setSegmentDetected(preset.segment);
   };
 
-  const handleAiAssistNotes = async () => {
-    const cleanName = storeInput.trim().replace(/^@/, '') || 'Minha Loja';
-    const catalogSample = (importedCatalog?.products || [])
-      .slice(0, 6)
-      .map((p) => `${p.name} (${p.category || 'Geral'})`)
-      .join(', ');
-    if (!businessDescription.trim() && !goalText.trim() && !catalogSample) {
-      showToast({ type: 'amber', message: 'Escreva algumas palavras sobre o que vende para a IA organizar.' });
-      return;
-    }
-    setAssistingAi(true);
-    try {
-      const res = await authenticatedFetch('/api/store-molde/onboarding-assist', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storeName: cleanName,
-          segment: segmentDetected || selectedPreset?.segment || '',
-          catalogSample,
-          rawNotes: businessDescription.trim() || catalogSample,
-          goalText: goalText.trim(),
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.error || data?.message || 'A IA não respondeu agora.');
-      }
-      if (data.segment) setSegmentDetected(String(data.segment));
-      if (data.description) setBusinessDescription(String(data.description));
-      if (data.goalSuggestion && !goalText.trim()) setGoalText(String(data.goalSuggestion));
-      if (!importedCatalog?.products?.length && Array.isArray(data.products) && data.products.length > 0) {
-        setImportedCatalog({
-          label: `${data.products.length} itens estruturados pela IA`,
-          sourceType: 'xlsx',
-          products: data.products,
-        });
-      }
-      showToast({ type: 'success', message: 'IA organizou sua descrição e catálogo inicial (0 cr).' });
-    } catch (err) {
-      showToast({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'Falha ao organizar com IA.',
-      });
-    } finally {
-      setAssistingAi(false);
-    }
-  };
-
   const buildCurrentProductsList = (cleanName: string): CatalogProduct[] => {
+    if (confirmedCatalog) return confirmedCatalog;
     if (importedCatalog?.products?.length) return importedCatalog.products;
-    if (selectedPreset) return buildCatalogProductsFromNiche(selectedPreset);
-    return buildDefaultSeedProductsForStore(cleanName);
+    const lines = businessDescription.split(/[\n;]+/).map((line) => line.trim()).filter((line) => /(?:R\$\s*)?\d{1,5}[.,]\d{2}\b|\|/.test(line)).slice(0, 30);
+    const template = buildDefaultSeedProductsForStore(cleanName)[0];
+    if (lines.length > 0 && template) {
+      return lines.map((line, idx) => {
+        const price = line.match(/(?:R\$\s*)?(\d{1,5}(?:[.,]\d{2}))\b/);
+        const name = (line.includes('|') ? line.split('|')[0] : line.replace(/\s*[-–:]?\s*(?:R\$\s*)?\d{1,5}[.,]\d{2}\b.*$/, '')).trim() || line;
+        return {
+          ...template,
+          id: `brief-${idx + 1}`,
+          sku: `BRIEF-${idx + 1}`,
+          name: name.slice(0, 120),
+          category: segmentDetected || (businessModel === 'servicos' ? 'Serviços' : 'Catálogo'),
+          description: line,
+          priceCents: price ? Math.round(Number(price[1].replace(',', '.')) * 100) : 0,
+          itemType: businessModel === 'servicos' ? 'servico_agendado' : 'produto_fisico',
+          imageUrl: '',
+          approvedAsset: false,
+        };
+      });
+    }
+    return [];
   };
 
-  const fetchPersonalizedFiveQuestions = async () => {
+  const fetchPersonalizedFiveQuestions = async (confirmedProducts?: CatalogProduct[]) => {
     const cleanName = storeInput.trim().replace(/^@/, '');
-    const products = buildCurrentProductsList(cleanName);
+    const products = confirmedProducts || buildCurrentProductsList(cleanName);
     const inferredArchetype = classifyBusinessArchetype({
       segment: segmentDetected || selectedPreset?.segment || '',
       storeName: cleanName,
       products,
     });
+    const defaultModelSegment =
+      businessModel === 'servicos'
+        ? 'Prestação de Serviços'
+        : businessModel === 'industria'
+          ? 'Indústria / Fabricação'
+          : businessModel === 'fornecedor'
+            ? 'Fornecedor / Atacado'
+            : 'Comércio Local';
     const resolvedSegmentForBrief =
       inferredArchetype.archetype !== 'varejo_geral'
         ? inferredArchetype.nicheLabel
-        : segmentDetected || selectedPreset?.segment || 'Comércio Local';
+        : segmentDetected || selectedPreset?.segment || defaultModelSegment;
+    const contextKey = questionContextKey({
+      name: cleanName,
+      description: businessDescription.trim(),
+      goal: goalText.trim(),
+      address: storeAddress.trim(),
+      businessModel,
+      segment: resolvedSegmentForBrief,
+      hasStorefrontPhoto: Boolean(storefrontPhotoUrl),
+      products: products.map((product) => [product.sku, product.name, product.category, product.description, product.priceCents, product.imageUrl?.length || 0]),
+    });
+    if (briefQuestionsJson?.questions?.length === 5 && savedQuestionsContextKey === contextKey) {
+      setQuestionsError('');
+      setStep(4);
+      return;
+    }
     setSegmentDetected(resolvedSegmentForBrief);
     void import('./OnboardingSynthesisStage').catch(() => null);
     setLoadingQuestions(true);
     setQuestionsError('');
     setStep(4);
     try {
-      const res = await authenticatedFetch('/api/store-molde/analyze-brief', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          strictGlm: false,
-          useGlm: true,
-          storeAddress: storeAddress.trim(),
-          hasStorefrontPhoto: Boolean(storefrontPhotoUrl),
-          productsText: businessDescription.trim(),
-          businessGoal: goalText.trim(),
-          userPrompt: `${businessDescription.trim()} ${goalText.trim()}`.trim() || cleanName,
-          profile: {
-            ...profile,
-            business: {
-              ...(profile.business || {}),
-              name: cleanName,
-              segment: resolvedSegmentForBrief,
-              description: businessDescription.trim(),
-              address: storeAddress.trim(),
-              experienceGoal: goalText.trim(),
-            },
-            brand: {
-              ...(profile.brand || {}),
-              storefrontPhotoUrl,
-            },
-            catalog: { products },
+      const compactProductsForBrief = products.slice(0, 15).map((p) => ({
+        ...p,
+        imageUrl: p.imageUrl && p.imageUrl.startsWith('data:') ? '' : p.imageUrl,
+      }));
+      const briefPayloadBody = JSON.stringify({
+        useGlm: true,
+        businessModel,
+        storeAddress: storeAddress.trim(),
+        hasStorefrontPhoto: Boolean(storefrontPhotoUrl),
+        productsText: [businessDescription.trim(), ...compactProductsForBrief.map((p) => `${p.sku || ''} | ${p.name} | ${p.category} | ${p.description || ''} | ${p.priceCents ? `R$ ${(p.priceCents / 100).toFixed(2)}` : 'preço sob consulta'}`)].filter(Boolean).join('\n').slice(0, 8000),
+        businessGoal: goalText.trim(),
+        userPrompt: `${businessDescription.trim()} ${goalText.trim()}`.trim() || cleanName,
+        profile: {
+          ...profile,
+          business: {
+            ...(profile.business || {}),
+            name: cleanName,
+            businessModel,
+            segment: resolvedSegmentForBrief,
+            description: businessDescription.trim(),
+            address: storeAddress.trim(),
+            experienceGoal: goalText.trim(),
           },
-        }),
+          brand: {
+            ...(profile.brand || {}),
+            storefrontPhotoUrl: '',
+          },
+          catalog: { products: compactProductsForBrief },
+        },
       });
+      const postAnalyzeBrief = () =>
+        authenticatedFetch('/api/store-molde/analyze-brief', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: briefPayloadBody,
+        });
+      let res: Response;
+      try {
+        res = await postAnalyzeBrief();
+      } catch {
+        await new Promise((r) => setTimeout(r, 1200));
+        res = await postAnalyzeBrief();
+      }
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok || !data?.questionsJson?.questions?.length) {
+      if (!res.ok || !data?.ok || data?.questionsJson?.questions?.length !== 5) {
         throw new Error(
           String(
             data?.message ||
               data?.error ||
-              'A inteligência CompanyGen não respondeu agora para gerar suas 5 perguntas personalizadas.',
+              'Não conseguimos avançar agora. Tente novamente em instantes.',
           ),
         );
       }
@@ -786,16 +926,19 @@ export function OnboardingIgnitionView({
       }
       const defaults: Record<string, string | string[]> = {};
       for (const q of qJson.questions) {
-        if (q.type === 'multi_select_chips') {
+        if (q.type === 'multi_select_chips' || q.type === 'multi_chips') {
           defaults[q.id] = q.options?.[0]?.label ? [q.options[0].label] : [];
         } else if (q.type === 'single_choice_cards') {
           const recStr = typeof q.recommendedDefault === 'string' ? q.recommendedDefault : '';
-          defaults[q.id] = recStr || q.options?.[0]?.label || '';
+          defaults[q.id] = q.options?.find((opt) => opt.id === recStr || opt.label === recStr)?.label || q.options?.[0]?.label || recStr;
+        } else if (q.type === 'catalog_or_table_ingest' || q.type === 'service_price_matrix') {
+          defaults[q.id] = products.map((p) => `${p.name} | ${p.priceCents ? `R$ ${(p.priceCents / 100).toFixed(2).replace('.', ',')}` : 'sob consulta'}${p.prazoOuDuracao ? ` | ${p.prazoOuDuracao}` : ''}`).join('\n');
         } else {
           defaults[q.id] = typeof q.recommendedDefault === 'string' ? q.recommendedDefault : '';
         }
       }
       setBriefQuestionsJson(qJson);
+      setSavedQuestionsContextKey(contextKey);
       setBriefAnswers(defaults);
       setQuestionIndex(0);
       if (data.understandingSummary && typeof data.understandingSummary === 'object') {
@@ -803,7 +946,7 @@ export function OnboardingIgnitionView({
         const apiExtra = (data.understandingSummary as { recommendedExtraPages?: PreBuildRecommendedPage[] })
           .recommendedExtraPages;
         if (Array.isArray(apiExtra) && apiExtra.length > 0) {
-          setCartPages(apiExtra.map((pg) => ({ ...pg, selected: Boolean(pg.selected) })));
+          setCartPages(DEFAULT_CART_EXTRA_PAGES.map((pg) => ({ ...pg, selected: Boolean(apiExtra.find((other) => other.slug === pg.slug)?.selected) })));
         }
       }
     } catch (err) {
@@ -817,27 +960,30 @@ export function OnboardingIgnitionView({
     }
   };
 
-  const handleStartCreationFlow = (event?: React.FormEvent) => {
-    event?.preventDefault();
-    const cleanName = storeInput.trim().replace(/^@/, '');
-    if (cleanName.length < 2) {
-      setStep(1);
-      showToast({ type: 'error', message: 'Digite o nome da sua loja primeiro.' });
-      return;
-    }
-    if (!phoneIsValid) {
-      setWhatsappError('Informe um WhatsApp real com DDD');
-      return;
-    }
-    setWhatsappError('');
-    void fetchPersonalizedFiveQuestions();
-  };
-
   const handleFinalizeWithAnswers = async () => {
     if (submitting) return;
+    if (!phoneIsValid) {
+      setWhatsappError('Informe um WhatsApp real com DDD antes de gerar a loja.');
+      return;
+    }
     const cleanName = storeInput.trim().replace(/^@/, '');
     const products = buildCurrentProductsList(cleanName);
-    const clientJobId = `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (!products.some((product) => product.active !== false && product.name.trim())) {
+      setCatalogReviewItems([]);
+      setStep(1);
+      showToast({ type: 'error', message: 'O catálogo confirmado não está disponível. Volte e adicione os itens desta loja antes de gerar.' });
+      return;
+    }
+    if (products.length >= 2) {
+      const businessKind = classifyBusinessArchetype({ segment: segmentDetected || selectedPreset?.segment || '', storeName: cleanName, products: [] }).archetype;
+      const productKinds = products.map((product) => classifyBusinessArchetype({ segment: '', storeName: '', products: [product] }).archetype);
+      if (businessKind !== 'varejo_geral' && productKinds[0] !== 'varejo_geral' && productKinds[0] !== businessKind && productKinds.every((kind) => kind === productKinds[0])) {
+        setCatalogReviewItems(products);
+        setStep(1);
+        showToast({ type: 'error', message: 'Este catálogo parece ser de outro negócio. Remova os itens antigos e confirme os produtos desta loja.' });
+        return;
+      }
+    }
     setSubmitting(true);
     try {
       const normalizedAnswers: Record<string, string> = {};
@@ -845,11 +991,14 @@ export function OnboardingIgnitionView({
         const val = briefAnswers[q.id];
         const baseAns = Array.isArray(val) ? val.join(', ') : String(val || '');
         const customNote = String(briefCustomTextNotes[q.id] || '').trim();
-        normalizedAnswers[q.id] = customNote
+        const combined = customNote && !baseAns.includes(customNote)
           ? baseAns
             ? `${baseAns} · Nota do lojista: ${customNote}`
             : customNote
           : baseAns;
+        normalizedAnswers[q.id] =
+          combined.trim() ||
+          String(q.options?.[0]?.label || goalText.trim() || businessDescription.trim() || cleanName);
       }
       const chosenExtraPages: IgnitionExtraPageItem[] = cartPages
         .filter((pg) => pg.selected)
@@ -864,17 +1013,35 @@ export function OnboardingIgnitionView({
         10 +
         chosenExtraPages.reduce((s, p) => s + Number(p.creditsCost || 0), 0) +
         (includeAiArtPack ? 5 : 0);
-
-      clearStoredDraft(draftStorageKey);
-      setHasDraftNotice(false);
+      const segment = briefQuestionsJson?.detectedNiche || segmentDetected || selectedPreset?.segment || 'Comércio Local';
+      const description = businessDescription.trim() || `${cleanName} — atendimento direto pelo WhatsApp.`;
+      const understandingInput = {
+        primeiraTela: { businessModel, nome: cleanName, segmento: segment, descricao: description, objetivo: goalText.trim(), endereco: storeAddress.trim(), whatsapp: phoneE164, pixKey: pixKey.trim(), instagram: instagramConnectedHandle || detectedHandle || '', heroPhotoUrl: storefrontPhotoUrl || null, logoUrl: brandColors.logoUrl || profile.brand?.logoUrl || null },
+        catalogoConfirmado: products.filter((p) => p.active !== false).map((p) => ({ sku: p.sku, nome: p.name, categoria: p.category, descricao: p.description, especificacoes: p.itensInclusosKit || [], precoCentavos: p.priceCents > 0 ? p.priceCents : null, unidadeVenda: p.prazoOuDuracao || p.variation || 'unidade', estoque: p.trackStock ? p.stock : null, variacoes: [p.variation || 'Padrão'], fotoRealUrl: p.imageUrl || null })),
+        perguntasERespostas: (briefQuestionsJson?.questions || []).map((q) => ({ id: q.id, type: q.type, title: q.title, answer: normalizedAnswers[q.id] || '' })),
+        telasEscolhidas: [{ id: 'vitrine', titulo: 'Vitrine Principal', objetivo: goalText.trim() || 'Apresentar o negócio' }, ...chosenExtraPages.map((pg) => ({ id: pg.slug, titulo: pg.title, objetivo: pg.description || '' }))],
+      };
+      const buildKey = `cg_build_job_${ownerId || 'anon'}`;
+      const buildPayload = JSON.stringify({ input: understandingInput, questionsJson: briefQuestionsJson, extraIds: selectedPipelineExtraIds(chosenExtraPages) });
+      const buildFingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(buildPayload))))
+        .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+      let previousBuild: { fingerprint?: string; clientJobId?: string } | null = null;
+      try { previousBuild = JSON.parse(localStorage.getItem(buildKey) || 'null'); } catch {}
+      const clientJobId = previousBuild?.fingerprint === buildFingerprint && previousBuild.clientJobId
+        ? previousBuild.clientJobId : `job_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      try { localStorage.setItem(buildKey, JSON.stringify({ fingerprint: buildFingerprint, clientJobId })); } catch {}
+      const pipelineBrief = buildPipelineBrief({
+        businessName: cleanName, segment, description, address: storeAddress.trim(), goalText: goalText.trim(),
+        whatsapp: phoneE164, instagram: instagramConnectedHandle || detectedHandle || '', pixKey: pixKey.trim(),
+        storefrontPhotoUrl, logoUrl: brandColors.logoUrl || profile.brand?.logoUrl || '', businessModel,
+        products, answers: normalizedAnswers, questionsJson: briefQuestionsJson, extraPages: chosenExtraPages,
+      });
 
       await onStartSynthesis({
         clientJobId,
         businessName: cleanName,
-        segment: briefQuestionsJson?.detectedNiche || segmentDetected || selectedPreset?.segment || 'Comércio Local',
-        description:
-          businessDescription.trim() ||
-          `${cleanName} — atendimento direto pelo WhatsApp.`,
+        segment,
+        description,
         address: storeAddress.trim(),
         goalText: goalText.trim(),
         storefrontPhotoUrl,
@@ -902,7 +1069,12 @@ export function OnboardingIgnitionView({
         briefAnswers: normalizedAnswers,
         questionsJson: briefQuestionsJson,
         estimatedCredits: totalEstimated,
+        pipelineBrief,
+        pipelineExtraIds: selectedPipelineExtraIds(chosenExtraPages),
+        pipelineInput: understandingInput,
       });
+    } catch (err) {
+      showToast({ type: 'error', message: err instanceof Error ? err.message : 'Não foi possível preparar o entendimento do negócio.' });
     } finally {
       setSubmitting(false);
     }
@@ -911,6 +1083,14 @@ export function OnboardingIgnitionView({
   const questionsList: BriefQuestionItem[] = briefQuestionsJson?.questions || [];
   const currentQ = questionsList[questionIndex];
   const exitAction = onLogout || onOpenLogin;
+  const summaryProducts = step === 5
+    ? buildCurrentProductsList(storeInput.trim().replace(/^@/, '')).filter((product) => product.active !== false)
+    : [];
+  const summaryCategories = [...new Set(summaryProducts.map((product) => String(product.category || '').trim()).filter(Boolean))];
+  const summaryPrices = summaryProducts.map((product) => Number(product.priceCents || 0)).filter((price) => price > 0).sort((a, b) => a - b);
+  const summaryPriceRange = summaryPrices.length
+    ? `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(summaryPrices[0] / 100)} a ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(summaryPrices[summaryPrices.length - 1] / 100)}`
+    : 'Sob consulta';
 
   return (
     <div
@@ -964,22 +1144,20 @@ export function OnboardingIgnitionView({
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#64748B]">
               {step < 4
-                ? `Passo ${step} de 3 · Configuração Inicial`
+                ? 'Configuração inicial · confirme seu catálogo'
                 : step === 4
-                  ? `Pergunta ${Math.min(questionIndex + 1, Math.max(1, questionsList.length))} de ${Math.max(5, questionsList.length)} · Inteligência CompanyGen`
+                  ? `Etapa ${Math.min(questionIndex + 1, Math.max(1, questionsList.length))} de ${Math.max(5, questionsList.length)} · Sobre sua loja`
                   : 'Resumo & Carrinho de Telas antes de criar'}
             </p>
             <h1 className="mt-1 font-serif text-[34px] font-extrabold leading-[0.98] tracking-[-0.03em] text-[#09090B] sm:text-[42px]">
               {step === 1 && 'Nome e Planilha da Loja'}
-              {step === 2 && 'O que Você Vende'}
-              {step === 3 && 'Endereço, Fachada e WhatsApp'}
               {step === 4 && 'Personalização Inteligente'}
               {step === 5 && 'Telas & Plano de Criação'}
             </h1>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="flex items-center gap-1.5" aria-label="Progresso do cadastro">
-              {[1, 2, 3, 4, 5].map((idx) => (
+              {[1, 4, 5].map((idx) => (
                 <span
                   key={idx}
                   className={cn(
@@ -989,7 +1167,7 @@ export function OnboardingIgnitionView({
                 />
               ))}
             </div>
-            {hasDraftNotice && step <= 3 ? (
+            {hasDraftNotice && step === 1 ? (
               <button
                 type="button"
                 data-testid="ignition-clear-draft-btn"
@@ -1055,43 +1233,89 @@ export function OnboardingIgnitionView({
               transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
               className="space-y-5 rounded-[18px] border border-[#E2E8F0] bg-white p-6 shadow-xs"
             >
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
-                  Nome da loja ou @ do Instagram
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    data-testid="ignition-store-input"
-                    value={storeInput}
-                    onChange={(e) => setStoreInput(e.target.value)}
-                    placeholder="Ex: Alexandre Variedades ou @sualoja"
-                    className="h-12 w-full rounded-[12px] border border-[#E2E8F0] bg-white pl-3.5 pr-28 text-[14px] font-medium text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
-                  />
-                  <div className="absolute inset-y-0 right-2 flex items-center">
-                    {!storeInput.trim() ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
+                    Tipo de negócio
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {[
+                      { id: 'produtos', label: 'Comércio' },
+                      { id: 'servicos', label: 'Serviço' },
+                      { id: 'industria', label: 'Indústria' },
+                      { id: 'fornecedor', label: 'Fornecedor' },
+                    ].map((bm) => (
                       <button
+                        key={bm.id}
                         type="button"
-                        data-testid="ignition-paste-btn"
-                        onClick={() => void handlePasteFromClipboard()}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#475569] hover:text-[#09090B]"
+                        data-testid={`ignition-bm-${bm.id}`}
+                        onClick={() => setBusinessModel(bm.id as 'produtos' | 'servicos' | 'industria' | 'fornecedor')}
+                        className={`rounded-lg border px-2.5 py-2 text-xs font-bold transition ${
+                          businessModel === bm.id
+                            ? 'border-[#09090B] bg-[#09090B] text-white'
+                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:bg-[#F1F5F9]'
+                        }`}
                       >
-                        <ClipboardPaste className="size-3.5" aria-hidden="true" />
-                        <span>Colar</span>
+                        {bm.label}
                       </button>
-                    ) : detectedHandle ? (
-                      <button
-                        type="button"
-                        data-testid="ignition-instagram-fetch-btn"
-                        disabled={analyzingInstagram}
-                        onClick={() => void handleAnalyzeInstagram()}
-                        className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#09090B] hover:bg-[#F1F5F9]"
-                      >
-                        {analyzingInstagram ? <Loader2 className="size-3.5 animate-spin" /> : <AtSign className="size-3.5" />}
-                        <span>Puxar @</span>
-                      </button>
-                    ) : null}
+                    ))}
                   </div>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
+                    Nome da empresa, escritório ou @ do Instagram
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      data-testid="ignition-store-input"
+                      value={storeInput}
+                      onChange={(e) => setStoreInput(e.target.value)}
+                      placeholder="Ex: Silva & Mendes Advocacia ou @sualoja"
+                      className="h-12 w-full rounded-[12px] border border-[#E2E8F0] bg-white pl-3.5 pr-28 text-[14px] font-medium text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
+                    />
+                    <div className="absolute inset-y-0 right-2 flex items-center">
+                      {!storeInput.trim() ? (
+                        <button
+                          type="button"
+                          data-testid="ignition-paste-btn"
+                          onClick={() => void handlePasteFromClipboard()}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#475569] hover:text-[#09090B]"
+                        >
+                          <ClipboardPaste className="size-3.5" aria-hidden="true" />
+                          <span>Colar</span>
+                        </button>
+                      ) : detectedHandle ? (
+                        <button
+                          type="button"
+                          data-testid="ignition-instagram-fetch-btn"
+                          disabled={analyzingInstagram}
+                          onClick={() => void handleAnalyzeInstagram()}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 text-xs font-semibold text-[#09090B] hover:bg-[#F1F5F9]"
+                        >
+                          {analyzingInstagram ? <Loader2 className="size-3.5 animate-spin" /> : <AtSign className="size-3.5" />}
+                          <span>Puxar @</span>
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-[#09090B]">
+                    O que você oferece (produtos, serviços ou áreas de atuação)
+                  </label>
+                  <textarea
+                    rows={2}
+                    data-testid="ignition-description-input"
+                    value={businessDescription}
+                    onChange={(e) => setBusinessDescription(e.target.value)}
+                    placeholder={
+                      businessModel === 'servicos'
+                        ? 'Ex: Escritório de Advocacia Trabalhista e Família, consulta inicial, cálculo de rescisão...'
+                        : 'Ex: Capinhas MagSafe, películas 3D, caixas de som, brinquedos...'
+                    }
+                    className="w-full rounded-[12px] border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
+                  />
                 </div>
               </div>
 
@@ -1136,6 +1360,8 @@ export function OnboardingIgnitionView({
                         data-testid="ignition-dropzone-clear"
                         onClick={() => {
                           setImportedCatalog(null);
+                          setConfirmedCatalog(null);
+                          setCatalogReviewItems([]);
                           setSpreadsheetAlert(null);
                         }}
                         aria-label="Remover planilha"
@@ -1219,248 +1445,56 @@ export function OnboardingIgnitionView({
                 </button>
               </div>
 
-              <div className="pt-1">
-                <button
-                  type="button"
-                  data-testid="onboarding-step1-next"
-                  onClick={() => {
-                    if (storeInput.trim().replace(/^@/, '').length < 2) {
-                      showToast({ type: 'error', message: 'Digite o nome da sua loja para continuar.' });
-                      return;
-                    }
-                    setStep(2);
-                  }}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-[12px] bg-[#09090B] text-[14px] font-semibold text-white transition-colors hover:bg-[#18181B]"
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
             </motion.section>
           ) : null}
 
-          {/* PASSO 2: DIGITAR O QUE VENDE + PRODUTOS + OBJETIVO + BOTÃO GERAR COM IA */}
-          {step === 2 ? (
-            <motion.section
-              key="step-2"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-              className="space-y-4 rounded-[18px] border border-[#E2E8F0] bg-white p-6 shadow-xs"
-            >
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-[#09090B]">
-                    O que você vende e principais produtos
-                  </label>
-                  <button
-                    type="button"
-                    data-testid="onboarding-ai-assist-btn"
-                    disabled={assistingAi}
-                    onClick={() => void handleAiAssistNotes()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-xs font-semibold text-[#09090B] hover:bg-[#F1F5F9] disabled:opacity-60"
-                  >
-                    {assistingAi ? (
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="size-3.5" aria-hidden="true" />
-                    )}
-                    <span>{assistingAi ? 'Organizando...' : 'Gerar com IA'}</span>
-                  </button>
-                </div>
-                <textarea
-                  rows={4}
-                  data-testid="ignition-description-input"
-                  value={businessDescription}
-                  onChange={(e) => setBusinessDescription(e.target.value)}
-                  placeholder="Ex: Vendo eletrônicos, smartphones Samsung e Apple, carregadores turbo, caixas de som e películas 3D com entrega no mesmo dia..."
-                  className="w-full rounded-[12px] border border-[#E2E8F0] bg-white p-3.5 text-[14px] text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
-                  Qual o objetivo principal da sua loja agora?
-                </label>
-                <input
-                  type="text"
-                  data-testid="ignition-goal-input"
-                  value={goalText}
-                  onChange={(e) => setGoalText(e.target.value)}
-                  placeholder="Ex: Aumentar pedidos no WhatsApp e agilizar orçamento no Pix"
-                  className="h-12 w-full rounded-[12px] border border-[#E2E8F0] bg-white px-3.5 text-[14px] text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#475569] hover:text-[#09090B]"
-                >
-                  <ArrowLeft className="size-4" aria-hidden="true" />
-                  <span>Voltar</span>
+          {step === 1 ? (
+            <motion.section key="catalog-review" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} className="space-y-4 rounded-[18px] border border-[#E2E8F0] bg-white p-6">
+              <h2 className="text-xl font-bold">Seu catálogo nesta primeira tela</h2>
+              <p className="text-sm text-[#64748B]">Revise os itens da sua loja. Ajuste nomes, preços ou adicione fotos se quiser.</p>
+              {catalogReviewItems.length > 0 ? (
+                <button type="button" onClick={() => fileInputRef.current?.click()} className="rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-2 text-xs font-semibold text-[#334155] hover:bg-[#EFF6FF]">
+                  Enviar fotos com nome do SKU (ex.: BB-001.png)
                 </button>
-                <button
-                  type="button"
-                  data-testid="onboarding-step2-next"
-                  onClick={() => setStep(3)}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#09090B] text-[14px] font-semibold text-white hover:bg-[#18181B]"
-                >
-                  <span>Continuar</span>
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </motion.section>
-          ) : null}
-
-          {/* PASSO 3: ENDEREÇO + FOTO DA FRENTE DA LOJA + WHATSAPP + PIX + BOTÃO CRIAR */}
-          {step === 3 ? (
-            <motion.form
-              key="step-3"
-              onSubmit={handleStartCreationFlow}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -12 }}
-              transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
-              className="space-y-4 rounded-[18px] border border-[#E2E8F0] bg-white p-6 shadow-xs"
-            >
-              <div>
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-[#09090B]">
-                  <MapPin className="size-3.5 text-[#475569]" aria-hidden="true" />
-                  <span>Endereço completo da loja (ou atendimento online / bairro)</span>
-                </label>
-                <input
-                  type="text"
-                  data-testid="ignition-address-input"
-                  value={storeAddress}
-                  onChange={(e) => setStoreAddress(e.target.value)}
-                  placeholder="Ex: Rua das Flores, 326 - Centro, Belo Horizonte"
-                  className="h-12 w-full rounded-[12px] border border-[#E2E8F0] bg-white px-3.5 text-[14px] text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
-                />
-              </div>
-
-              {/* Foto da Frente da Loja */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label className="text-xs font-bold text-[#09090B]">
-                    Foto da frente da loja (opcional)
-                  </label>
-                  {storefrontPhotoUrl ? (
-                    <button
-                      type="button"
-                      onClick={() => setStorefrontPhotoUrl('')}
-                      className="text-xs font-medium text-[#64748B] hover:text-[#EF4444]"
-                    >
-                      Remover foto
-                    </button>
-                  ) : null}
-                </div>
-
-                {storefrontPhotoUrl ? (
-                  <div className="flex items-center gap-3 rounded-[12px] border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
-                    <img
-                      src={storefrontPhotoUrl}
-                      alt="Frente da loja"
-                      className="h-16 w-24 rounded-lg border border-[#E2E8F0] object-cover"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-[#09090B]">Fachada anexada</p>
-                      <p className="text-[11px] text-[#64748B]">Será exibida na seção institucional e endereço.</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => storefrontPhotoInputRef.current?.click()}
-                      className="rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#09090B]"
-                    >
-                      Trocar
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    data-testid="ignition-storefront-photo-btn"
-                    onClick={() => storefrontPhotoInputRef.current?.click()}
-                    className="flex w-full items-center gap-3 rounded-[12px] border border-dashed border-[#CBD5E1] bg-white px-4 py-3 text-left hover:border-[#09090B]/40 hover:bg-[#F8FAFC]"
-                  >
-                    <ImagePlus className="size-4 shrink-0 text-[#475569]" aria-hidden="true" />
-                    <span className="text-[13px] font-medium text-[#475569]">
-                      Subir foto da fachada da sua loja
-                    </span>
-                  </button>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
-                    WhatsApp de vendas
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    data-testid="ignition-whatsapp-input"
-                    value={phoneInput}
-                    onChange={(e) => {
-                      setPhoneInput(formatBrazilPhoneDisplay(e.target.value));
-                      if (whatsappError) setWhatsappError('');
-                    }}
-                    placeholder="(11) 99999-9999"
-                    className={cn(
-                      'h-12 w-full rounded-[12px] border bg-white px-3.5 text-[14px] font-medium tabular-nums text-[#09090B] placeholder:text-[#94A3B8] focus:outline-none',
-                      whatsappError ? 'border-[#EF4444]' : 'border-[#E2E8F0] focus:border-[#2563EB]',
-                    )}
+              ) : null}
+              {catalogReviewItems.length > 1 ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-bold text-[#475569]">Ordene até 5 itens em destaque na capa</p>
+                  <ReorderableTop5Cards
+                    items={catalogReviewItems.slice(0, 5).map((item) => ({ sku: item.id, name: item.name, category: item.category, priceCents: item.priceCents }))}
+                    onReorder={(ordered) => setCatalogReviewItems((previous) => {
+                      const top = previous.slice(0, 5);
+                      const ranked = ordered.map((item) => top.find((candidate) => candidate.id === item.sku)).filter((item): item is CatalogProduct => Boolean(item));
+                      return ranked.length === top.length ? [...ranked, ...previous.slice(5)] : previous;
+                    })}
                   />
-                  {whatsappError ? (
-                    <p role="alert" className="mt-1 text-xs font-medium text-[#EF4444]">
-                      {whatsappError}
-                    </p>
-                  ) : null}
                 </div>
-
-                <div>
-                  <label className="mb-1.5 block text-xs font-bold text-[#09090B]">
-                    Chave Pix (opcional)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      data-testid="ignition-pix-input"
-                      value={pixKey}
-                      onChange={(e) => setPixKey(e.target.value)}
-                      placeholder="CPF, e-mail ou celular"
-                      className="h-12 w-full rounded-[12px] border border-[#E2E8F0] bg-white pl-3.5 pr-20 text-[14px] font-medium text-[#09090B] placeholder:text-[#94A3B8] focus:border-[#2563EB] focus:outline-none"
-                    />
-                    {pixKeyType ? (
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#475569]">
-                        {PIX_TYPE_LABELS[pixKeyType]}
-                      </span>
-                    ) : null}
+              ) : null}
+              {catalogReviewItems.map((item, idx) => (
+                <div key={item.id || idx} className="space-y-2 rounded-xl border border-[#E2E8F0] p-3">
+                  <div className="grid gap-2 sm:grid-cols-[1fr_130px_auto]">
+                    <input aria-label={`Nome do item ${idx + 1}`} value={item.name} onChange={(e) => setCatalogReviewItems((prev) => prev.map((p, i) => i === idx ? { ...p, name: e.target.value } : p))} className="min-w-0 rounded-lg border px-2 py-1" />
+                    <input aria-label={`Preço do item ${idx + 1} em reais`} inputMode="decimal" value={item.priceCents > 0 ? (item.priceCents / 100).toFixed(2).replace('.', ',') : ''} onChange={(e) => { const cents = Math.round(Number(e.target.value.replace(',', '.')) * 100); setCatalogReviewItems((prev) => prev.map((p, i) => i === idx ? { ...p, priceCents: Number.isFinite(cents) ? cents : 0 } : p)); }} placeholder="Sob consulta" className="min-w-0 rounded-lg border px-2 py-1" />
+                    <button type="button" onClick={() => { setConfirmedCatalog(null); setCatalogReviewItems((prev) => prev.filter((_, i) => i !== idx)); }} className="text-xs font-semibold text-red-700">Remover</button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#475569]">
+                    {item.imageUrl ? <img src={item.imageUrl} alt={`Foto do SKU ${item.sku}`} className="size-12 rounded-lg border border-[#E2E8F0] object-cover" /> : <span className="flex size-12 items-center justify-center rounded-lg border border-dashed border-[#CBD5E1]"><ImagePlus className="size-4" aria-hidden="true" /></span>}
+                    <span className="font-mono">{item.sku}</span>
+                    <label className="cursor-pointer rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 font-semibold text-[#09090B] hover:bg-[#F8FAFC]">
+                      {catalogPhotoUploadingSku === item.sku ? 'Salvando foto…' : item.imageUrl ? 'Trocar foto' : 'Adicionar foto'}
+                      <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Foto do SKU ${item.sku}`} data-testid={`catalog-photo-${item.sku}`} className="sr-only" disabled={Boolean(catalogPhotoUploadingSku)} onChange={(event) => { const file = event.target.files?.[0]; if (file) void handleCatalogItemPhoto(file, item.sku); event.target.value = ''; }} />
+                    </label>
+                    <span>{item.category}{item.variation && item.variation !== 'Padrão' ? ` · ${item.variation}` : ''}{item.trackStock ? ` · estoque ${item.stock}` : ''}</span>
                   </div>
                 </div>
+              ))}
+              <div className="grid gap-2 sm:grid-cols-[1fr_130px_auto]">
+                <input aria-label="Nome do novo item" value={newItemName} onChange={(e) => setNewItemName(e.target.value)} placeholder="Novo produto ou serviço" className="rounded-lg border px-3 py-2" />
+                <input aria-label="Preço do novo item em reais" inputMode="decimal" value={newItemPrice} onChange={(e) => setNewItemPrice(e.target.value)} placeholder="Preço opcional" className="rounded-lg border px-3 py-2" />
+                <button type="button" disabled={!newItemName.trim()} onClick={() => { const template = buildDefaultSeedProductsForStore(storeInput.trim())[0]; if (!template) return; const cents = Math.round(Number(newItemPrice.replace(',', '.')) * 100); setCatalogReviewItems((prev) => [...prev, { ...template, id: `manual-${Date.now()}`, sku: `ITEM-${Date.now()}`, name: newItemName.trim(), category: segmentDetected || 'Geral', description: '', priceCents: Number.isFinite(cents) ? cents : 0, imageUrl: '', approvedAsset: false, active: true }]); setNewItemName(''); setNewItemPrice(''); }} className="rounded-lg bg-[#09090B] px-3 py-2 text-sm font-semibold text-white disabled:opacity-40">Adicionar</button>
               </div>
-
-              <div className="flex items-center justify-between gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep(2)}
-                  className="inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#475569] hover:text-[#09090B]"
-                >
-                  <ArrowLeft className="size-4" aria-hidden="true" />
-                  <span>Voltar</span>
-                </button>
-                <button
-                  type="submit"
-                  data-testid="ignition-submit-btn"
-                  disabled={loadingQuestions || submitting}
-                  className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#09090B] text-[14px] font-semibold text-white hover:bg-[#18181B] disabled:opacity-60"
-                >
-                  <span>Criar Minha Loja Agora</span>
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              </div>
-            </motion.form>
+              <button type="button" data-testid="onboarding-step1-next" disabled={!catalogReviewItems.some((p) => p.name.trim()) || storeInput.trim().replace(/^@/, '').length < 2} onClick={() => { const confirmed = catalogReviewItems.filter((p) => p.name.trim()).map((p) => ({ ...p, approvedAsset: true })); setConfirmedCatalog(confirmed); void fetchPersonalizedFiveQuestions(confirmed); }} className="flex h-12 w-full items-center justify-center rounded-lg bg-[#09090B] px-4 text-sm font-semibold text-white disabled:opacity-40">Continuar</button>
+            </motion.section>
           ) : null}
 
           {/* PASSO 4: 5 PERGUNTAS OBRIGATÓRIAS GERADAS PELO GLM (1 POR TELA + CONTINUAR) */}
@@ -1502,7 +1536,7 @@ export function OnboardingIgnitionView({
                   <div className="flex items-center justify-center gap-3">
                     <button
                       type="button"
-                      onClick={() => setStep(3)}
+                      onClick={() => setStep(1)}
                       className="rounded-[10px] border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#475569]"
                     >
                       Voltar e revisar dados
@@ -1526,19 +1560,175 @@ export function OnboardingIgnitionView({
                     transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
                     className="space-y-4"
                   >
-                    <div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-                        Pergunta {questionIndex + 1} de {questionsList.length}
-                      </span>
-                      <h2 className="mt-1 text-lg font-bold leading-snug text-[#09090B]">
-                        {currentQ.title}
-                      </h2>
-                      {currentQ.helperText ? (
-                        <p className="mt-1 text-xs text-[#64748B]">{currentQ.helperText}</p>
-                      ) : null}
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                          Pergunta {questionIndex + 1} de {questionsList.length}
+                        </span>
+                        <h2 className="mt-1 text-lg font-bold leading-snug text-[#09090B]">
+                          {currentQ.title}
+                        </h2>
+                        {currentQ.helperText ? (
+                          <p className="mt-1 text-xs text-[#64748B]">{currentQ.helperText}</p>
+                        ) : null}
+                      </div>
+                      <button
+                        type="button"
+                        data-testid={`ignition-ai-autofill-toggle-${questionIndex}`}
+                        onClick={() => setAiDrawerOpen((prev) => !prev)}
+                        className={cn(
+                          'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-all',
+                          aiDrawerOpen
+                            ? 'border-[#2563EB] bg-[#EFF6FF] text-[#1D4ED8]'
+                            : 'border-[#E2E8F0] bg-white text-[#09090B] hover:border-[#2563EB] hover:bg-[#F8FAFC]',
+                        )}
+                      >
+                        <Sparkles className="h-3.5 w-3.5 text-[#2563EB]" />
+                        {aiDrawerOpen ? 'Fechar IA' : 'Responder com IA'}
+                      </button>
                     </div>
 
-                    {currentQ.type === 'short_text_input' || !currentQ.options?.length ? (
+                    <AnimatePresence initial={false}>
+                      {aiDrawerOpen ? (
+                        <motion.div
+                          key="ai-autofill-drawer"
+                          initial={{ opacity: 0, height: 0, y: -6 }}
+                          animate={{ opacity: 1, height: 'auto', y: 0 }}
+                          exit={{ opacity: 0, height: 0, y: -6 }}
+                          transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
+                          className="overflow-hidden"
+                        >
+                          <div className="space-y-2.5 rounded-[14px] border border-[#BFDBFE] bg-[#F8FAFF] p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-semibold text-[#1E3A8A]">
+                                Conte livremente ou anexe um texto/arquivo para a IA preencher esta etapa
+                              </span>
+                            </div>
+                            <textarea
+                              rows={3}
+                              data-testid={`ignition-ai-autofill-input-${questionIndex}`}
+                              value={aiDraftText}
+                              onChange={(e) => setAiDraftText(e.target.value)}
+                              placeholder="Ex.: Atendemos planos família e empresarial, entrega no mesmo dia até 18h, 10% no Pix..."
+                              className="w-full rounded-[10px] border border-[#CBD5E1] bg-white p-2.5 text-xs text-[#09090B] focus:border-[#2563EB] focus:outline-none"
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#475569] hover:border-[#94A3B8]">
+                                <Paperclip className="h-3.5 w-3.5" />
+                                <span>{aiAttachmentName || 'Anexar arquivo (.txt, .csv, .md)'}</span>
+                                <input
+                                  type="file"
+                                  accept=".txt,.md,.csv,.json,text/plain,text/csv,application/json"
+                                  className="hidden"
+                                  onChange={async (e) => {
+                                    const file = e.target.files?.[0];
+                                    if (!file) return;
+                                    setAiAttachmentName(file.name);
+                                    if (file.size <= 120 * 1024 && (/text|json|csv|markdown/i.test(file.type) || /\.(txt|md|csv|json)$/i.test(file.name))) {
+                                      const txt = await file.text().catch(() => '');
+                                      if (txt.trim()) {
+                                        setAiDraftText((prev) => (prev.trim() ? `${prev.trim()}\n\n${txt.slice(0, 12000)}` : txt.slice(0, 12000)));
+                                      }
+                                    }
+                                  }}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                data-testid={`ignition-ai-autofill-submit-${questionIndex}`}
+                                disabled={aiAutofilling || (!aiDraftText.trim() && !aiAttachmentName)}
+                                onClick={async () => {
+                                  setAiAutofilling(true);
+                                  try {
+                                    const res = await authenticatedFetch('/api/pipeline/onboarding-autofill', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({
+                                        rawText: aiDraftText,
+                                        attachmentName: aiAttachmentName,
+                                        questionTitle: currentQ.title,
+                                        questionType: currentQ.type,
+                                        options: currentQ.options || [],
+                                      }),
+                                    });
+                                    const data = await res.json().catch(() => ({}));
+                                    if (res.ok && data?.ok && data.answerable === false) {
+                                      showToast({ type: 'error', message: String(data.clarification || 'O texto não responde à pergunta atual. Revise ou preencha manualmente.') });
+                                      return;
+                                    }
+                                    const isMulti = currentQ.type === 'multi_select_chips' || currentQ.type === 'multi_chips';
+                                    const matchedLabel = String(data.selectedLabel || '').trim();
+                                    const matchedNote = String(data.customNote || '').trim();
+                                    const answerText = String(data.answerText || matchedNote).trim();
+                                    const isStructured = currentQ.type === 'service_price_matrix' || currentQ.type === 'catalog_or_table_ingest' || currentQ.type === 'team_roster';
+                                    if (res.ok && data?.ok) {
+                                      if (isStructured && (aiDraftText.trim() || answerText)) {
+                                        const structuredText = currentQ.type === 'team_roster' ? answerText : aiDraftText.trim();
+                                        if (!structuredText) throw new Error('A IA não encontrou dados que respondam à pergunta atual.');
+                                        if (currentQ.type === 'team_roster' && !structuredText.split('\n').some((line) => line.split('|').length >= 2)) {
+                                          throw new Error('A resposta não contém nomes e funções da equipe. Preencha manualmente se esses dados não estiverem disponíveis.');
+                                        }
+                                        setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: structuredText.slice(0, 12000) }));
+                                      } else if (isMulti && matchedLabel) {
+                                        setBriefAnswers((prev) => {
+                                          const cur = Array.isArray(prev[currentQ.id]) ? (prev[currentQ.id] as string[]) : [];
+                                          return {
+                                            ...prev,
+                                            [currentQ.id]: cur.includes(matchedLabel) ? cur : [...cur, matchedLabel],
+                                          };
+                                        });
+                                      } else if (!isMulti && matchedLabel) {
+                                        setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: matchedLabel }));
+                                      } else if (!currentQ.options?.length && (matchedNote || aiDraftText.trim())) {
+                                        setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: (matchedNote || aiDraftText).trim() }));
+                                      }
+                                      if (matchedNote) {
+                                        setBriefCustomTextNotes((prev) => ({ ...prev, [currentQ.id]: matchedNote.slice(0, 280) }));
+                                      }
+                                    } else {
+                                      throw new Error(String(data?.error || 'Não foi possível interpretar esta resposta com IA.'));
+                                    }
+                                    setAiDrawerOpen(false);
+                                    showToast({ type: 'success', message: 'Preenchido com IA! Revise ou avance quando quiser.' });
+                                  } catch (error) {
+                                    showToast({ type: 'error', message: error instanceof Error ? error.message : 'Não foi possível preencher esta pergunta.' });
+                                  } finally {
+                                    setAiAutofilling(false);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#2563EB] px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity disabled:opacity-50"
+                              >
+                                {aiAutofilling ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                                {aiAutofilling ? 'Analisando...' : 'Preencher com IA'}
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+
+                    {currentQ.type === 'media_upload' ? (
+                      <div className="space-y-3 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5">
+                        <label className="flex cursor-pointer items-center gap-2 rounded-[10px] border border-dashed border-[#94A3B8] px-3 py-3 text-xs font-semibold text-[#334155]">
+                          <ImagePlus className="size-4" /> {storefrontPhotoUrl ? 'Trocar foto real' : 'Adicionar foto real do negócio'}
+                          <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            if (!file || file.size > MAX_UPLOAD_BYTES) return;
+                            const url = await readImageFileAsDataUrl(file);
+                            setStorefrontPhotoUrl(url);
+                            setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: `${file.name} · foto real anexada` }));
+                          }} />
+                        </label>
+                        {storefrontPhotoUrl ? <img src={storefrontPhotoUrl} alt="Foto real anexada" className="h-28 w-full rounded-[10px] object-cover" /> : null}
+                        <input value={String(briefAnswers[currentQ.id] || '')} onChange={(e) => setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value }))} placeholder="Bairro, registro profissional ou prova real" className="w-full rounded-[10px] border border-[#E2E8F0] p-3 text-sm" />
+                      </div>
+                    ) : currentQ.type === 'service_price_matrix' || currentQ.type === 'catalog_or_table_ingest' || currentQ.type === 'team_roster' ? (
+                      <div className="space-y-2 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5">
+                        <p className="text-[11px] font-semibold text-[#475569]">{currentQ.type === 'team_roster' ? 'Uma pessoa por linha: nome | função | tempo de resposta' : 'Uma oferta por linha: nome | preço | duração ou unidade'}</p>
+                        <textarea rows={Math.min(7, Math.max(3, String(briefAnswers[currentQ.id] || '').split('\n').length + 1))} value={String(briefAnswers[currentQ.id] || '')} onChange={(e) => setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: e.target.value }))} placeholder={currentQ.type === 'team_roster' ? 'Ex.: Ana | atendimento | responde em 10 min' : 'Ex.: Consulta inicial | R$ 150,00 | 60 min'} className="w-full resize-y rounded-[10px] border border-[#CBD5E1] bg-[#F8FAFC] p-3 font-mono text-xs focus:border-[#2563EB] focus:outline-none" />
+                        {currentQ.type === 'catalog_or_table_ingest' ? <label className="inline-flex cursor-pointer items-center gap-2 rounded-[8px] border border-[#CBD5E1] px-3 py-2 text-xs"><Paperclip className="size-4" /> Importar texto ou tabela<input type="file" accept=".txt,.csv,.md,.json" className="hidden" onChange={async (e) => { const file = e.target.files?.[0]; if (file) { const content = (await file.text()).slice(0, 12000); setBriefAnswers((prev) => ({ ...prev, [currentQ.id]: [String(prev[currentQ.id] || ''), content].filter(Boolean).join('\n') })); } }} /></label> : null}
+                      </div>
+                    ) : currentQ.type === 'short_text_input' || !currentQ.options?.length ? (
                       <textarea
                         rows={3}
                         value={String(briefAnswers[currentQ.id] || '')}
@@ -1552,7 +1742,7 @@ export function OnboardingIgnitionView({
                       <div className="space-y-2.5">
                         {currentQ.options.map((opt) => {
                           const curVal = briefAnswers[currentQ.id];
-                          const isMulti = currentQ.type === 'multi_select_chips';
+                          const isMulti = currentQ.type === 'multi_select_chips' || currentQ.type === 'multi_chips';
                           const selected = isMulti
                             ? Array.isArray(curVal) && curVal.includes(opt.label)
                             : curVal === opt.label;
@@ -1590,29 +1780,27 @@ export function OnboardingIgnitionView({
                           );
                         })}
 
-                        <div className="pt-1">
-                          <label
-                            htmlFor={`brief-custom-note-${currentQ.id}`}
-                            className="mb-1 block text-[11.5px] font-semibold text-[#475569]"
-                          >
-                            Ou escreva sua própria resposta com suas palavras (opcional)
-                          </label>
-                          <textarea
-                            id={`brief-custom-note-${currentQ.id}`}
-                            data-testid={`ignition-q-custom-text-${questionIndex}`}
-                            rows={2}
-                            maxLength={280}
-                            value={String(briefCustomTextNotes[currentQ.id] || '')}
-                            onChange={(e) =>
-                              setBriefCustomTextNotes((prev) => ({
-                                ...prev,
-                                [currentQ.id]: e.target.value,
-                              }))
-                            }
-                            placeholder="Complemente ou explique como preferir..."
-                            className="w-full rounded-[12px] border border-[#E2E8F0] bg-[#FAFAFA] px-3 py-2 text-xs text-[#09090B] focus:border-[#2563EB] focus:bg-white focus:outline-none"
-                          />
-                        </div>
+                        {briefCustomTextNotes[currentQ.id] ? (
+                          <div className="flex items-center justify-between gap-2 rounded-[10px] border border-[#BFDBFE] bg-[#EFF6FF] px-3 py-2 text-xs text-[#1E3A8A]">
+                            <span className="min-w-0 truncate">
+                              <strong>Nota da IA:</strong> {briefCustomTextNotes[currentQ.id]}
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Limpar nota da IA"
+                              onClick={() =>
+                                setBriefCustomTextNotes((prev) => {
+                                  const next = { ...prev };
+                                  delete next[currentQ.id];
+                                  return next;
+                                })
+                              }
+                              className="shrink-0 rounded p-0.5 text-[#1D4ED8] hover:bg-[#DBEAFE]"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : null}
                       </div>
                     )}
 
@@ -1621,7 +1809,7 @@ export function OnboardingIgnitionView({
                         type="button"
                         onClick={() => {
                           if (questionIndex > 0) setQuestionIndex((i) => i - 1);
-                          else setStep(3);
+                          else setStep(1);
                         }}
                         className="inline-flex h-12 items-center gap-1.5 rounded-[12px] border border-[#E2E8F0] bg-white px-4 text-[13px] font-semibold text-[#475569] hover:text-[#09090B]"
                       >
@@ -1633,7 +1821,14 @@ export function OnboardingIgnitionView({
                         <button
                           type="button"
                           data-testid="ignition-glm-next-btn"
-                          onClick={() => setQuestionIndex((i) => i + 1)}
+                          onClick={() => {
+                            const value = briefAnswers[currentQ.id];
+                            if (!(Array.isArray(value) ? value.join(', ') : String(value || '')).trim() && !briefCustomTextNotes[currentQ.id]?.trim()) {
+                              showToast({ type: 'error', message: `Responda à pergunta ${questionIndex + 1} antes de continuar.` });
+                              return;
+                            }
+                            setQuestionIndex((i) => i + 1);
+                          }}
                           className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#09090B] text-[14px] font-semibold text-white hover:bg-[#18181B]"
                         >
                           <span>Continuar</span>
@@ -1643,7 +1838,14 @@ export function OnboardingIgnitionView({
                         <button
                           type="button"
                           data-testid="ignition-glm-finish-btn"
-                          onClick={() => setStep(5)}
+                          onClick={() => {
+                            const value = briefAnswers[currentQ.id];
+                            if (!(Array.isArray(value) ? value.join(', ') : String(value || '')).trim() && !briefCustomTextNotes[currentQ.id]?.trim()) {
+                              showToast({ type: 'error', message: `Responda à pergunta ${questionIndex + 1} antes de continuar.` });
+                              return;
+                            }
+                            setStep(5);
+                          }}
                           className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#09090B] text-[14px] font-semibold text-white hover:bg-[#18181B]"
                         >
                           <span>Ver Resumo &amp; Carrinho de Telas</span>
@@ -1665,6 +1867,15 @@ export function OnboardingIgnitionView({
               exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
             >
+              <div className="mb-4 space-y-3 rounded-[18px] border border-[#E2E8F0] bg-white p-5">
+                <label className="block text-xs font-bold" htmlFor="ignition-whatsapp-input">WhatsApp de vendas</label>
+                <input id="ignition-whatsapp-input" data-testid="ignition-whatsapp-input" type="tel" value={phoneInput} onChange={(e) => { setPhoneInput(formatBrazilPhoneDisplay(e.target.value)); setWhatsappError(''); }} className="h-11 w-full rounded-lg border border-[#E2E8F0] px-3" placeholder="(11) 99999-9999" />
+                {whatsappError ? <p role="alert" className="text-xs text-red-600">{whatsappError}</p> : null}
+                <label className="block text-xs font-bold" htmlFor="ignition-address-input">Endereço ou área de atendimento (opcional)</label>
+                <input id="ignition-address-input" data-testid="ignition-address-input" value={storeAddress} onChange={(e) => setStoreAddress(e.target.value)} className="h-11 w-full rounded-lg border border-[#E2E8F0] px-3" />
+                <label className="block text-xs font-bold" htmlFor="ignition-pix-input">Chave Pix (opcional)</label>
+                <div className="relative"><input id="ignition-pix-input" data-testid="ignition-pix-input" value={pixKey} onChange={(e) => setPixKey(e.target.value)} className="h-11 w-full rounded-lg border border-[#E2E8F0] px-3" />{pixKeyType ? <span className="absolute right-3 top-3 text-xs">{PIX_TYPE_LABELS[pixKeyType]}</span> : null}</div>
+              </div>
               <PreBuildPagesCartStep
                 businessName={storeInput.trim().replace(/^@/, '') || 'Sua Loja'}
                 detectedNiche={(() => {
@@ -1683,11 +1894,15 @@ export function OnboardingIgnitionView({
                     'Comércio Local'
                   );
                 })()}
-                priceRange={String(understandingSummary?.priceRange || 'Sob consulta')}
+                priceRange={summaryPriceRange}
                 totalActiveSkus={
                   Number(understandingSummary?.totalActiveSkus) ||
                   buildCurrentProductsList(storeInput.trim().replace(/^@/, '')).length
                 }
+                missingPhotosCount={summaryProducts.filter((product) => !product.imageUrl).length}
+                topGroups={summaryCategories.map((name) => ({ name, count: summaryProducts.filter((product) => product.category === name).length }))}
+                topAnchorName={summaryProducts[0]?.name}
+                whatsappDisplay={phoneInput.trim() || undefined}
                 flagshipProduct={String(understandingSummary?.flagshipProduct || '')}
                 businessGoal={goalText.trim()}
                 recommendedSections={
@@ -1702,7 +1917,6 @@ export function OnboardingIgnitionView({
                 }
                 cartPages={cartPages}
                 includeAiArtPack={includeAiArtPack}
-                onToggleIncludeAiArtPack={setIncludeAiArtPack}
                 onTogglePage={(slug) =>
                   setCartPages((prev) =>
                     prev.map((pg) => (pg.slug === slug ? { ...pg, selected: !pg.selected } : pg)),
@@ -1735,7 +1949,7 @@ export function OnboardingIgnitionView({
                 onRemoveCustomPage={(slug) =>
                   setCartPages((prev) => prev.filter((pg) => pg.slug !== slug))
                 }
-                onBack={() => setStep(4)}
+                onBack={() => { setQuestionIndex(Math.max(0, questionsList.length - 1)); setStep(4); }}
                 onConfirmBuild={() => void handleFinalizeWithAnswers()}
                 submitting={submitting}
                 creditBalance={creditBalance}

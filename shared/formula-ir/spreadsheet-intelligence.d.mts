@@ -23,23 +23,6 @@ export interface RecommendedPageOption {
   recommendedComponents: string[];
 }
 
-export interface WhatsappFlowStep {
-  stepOrder: number;
-  role: 'assistant' | 'customer';
-  label: string;
-  body: string;
-}
-
-export interface WhatsappMessageFlow {
-  id: string;
-  title: string;
-  intentTag: string;
-  status: 'approved' | 'pending_review';
-  enabledInBot: boolean;
-  sampleCustomerTrigger: string;
-  steps: WhatsappFlowStep[];
-}
-
 export function detectExtendedCatalogColumns(headers?: string[]): ExtendedCatalogColumns;
 export function classifyBusinessArchetype(input?: {
   segment?: string;
@@ -66,8 +49,3 @@ export function buildRecommendedPagesForProfile(profile?: Record<string, unknown
   recommendedAlignments: Record<string, unknown>;
   pages: RecommendedPageOption[];
 };
-export function buildWorkspaceWhatsappFlows(input?: {
-  profile?: Record<string, unknown>;
-  focus?: string;
-  existingTitles?: string[];
-}): WhatsappMessageFlow[];

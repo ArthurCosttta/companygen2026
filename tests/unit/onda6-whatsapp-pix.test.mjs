@@ -9,7 +9,7 @@ import {
   classifyWhatsappMessage,
   normalizeBrWhatsappCore,
   sanitizeCustomerDisplayName,
-} from '../../server/ai-sofia-local.mjs';
+} from '../../server/whatsapp/core/index.mjs';
 import { createWorkspaceApi } from '../../server/workspace.mjs';
 
 test('sanitizeCustomerDisplayName blocks Meu numero:!, Minha Claro, Você and phone strings', () => {
@@ -37,17 +37,17 @@ test('WhatsApp WebView audio muted permanently and custom message flows persist 
   const desktopMain = readFileSync(new URL('../../desktop/main.mjs', import.meta.url), 'utf8');
   assert.match(desktopMain, /setAudioMuted\(true\)/);
 
-  const webviewScript = readFileSync(new URL('../../shared/whatsapp-webview-script.mjs', import.meta.url), 'utf8');
+  const webviewScript = readFileSync(new URL('../../shared/whatsapp-webview/audio-extract.mjs', import.meta.url), 'utf8');
   assert.match(webviewScript, /muteAll\(true\)/);
 
   const flowsPanel = readFileSync(
-    new URL('../../src/components/views/whatsapp/WhatsappMessageFlowsPanel.tsx', import.meta.url),
+    new URL('../../src/components/views/whatsapp/LibraryPanel.tsx', import.meta.url),
     'utf8',
   );
   assert.match(flowsPanel, /action: 'create'/);
 
-  const sofiaLocal = readFileSync(new URL('../../server/ai-sofia-local.mjs', import.meta.url), 'utf8');
-  assert.match(sofiaLocal, /TWELVE_HOURS_MS/);
+  const sofiaLocal = readFileSync(new URL('../../server/whatsapp/core/index.mjs', import.meta.url), 'utf8');
+  assert.match(sofiaLocal, /checkAntiBanRateLimit/);
 });
 
 test('Approved whatsapp_flows triggers and self-chat live orders reply without suppression', async () => {
@@ -103,7 +103,7 @@ test('Approved whatsapp_flows triggers and self-chat live orders reply without s
       }),
     });
 
-    const trigRes = await (await fetch(`${base}/api/whatsapp/ai/classify-and-draft`, {
+    const trigRes = await (await fetch(`${base}/api/whatsapp/ai/simulate-or-reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({
@@ -118,7 +118,7 @@ test('Approved whatsapp_flows triggers and self-chat live orders reply without s
     assert.equal(trigRes.autoReplySuppressed, false);
     assert.match(trigRes.replyText, /Entregamos em até 2 horas na região da NatalRoupas/);
 
-    const orderRes = await (await fetch(`${base}/api/whatsapp/ai/classify-and-draft`, {
+    const orderRes = await (await fetch(`${base}/api/whatsapp/ai/simulate-or-reply`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({

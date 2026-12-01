@@ -62,3 +62,12 @@ export {
   RouteErrorBoundary,
   type ErrorBoundaryProps,
 } from "./ErrorBoundary";
+
+export {
+  BentoGrid,
+  BentoTile,
+  useBentoPulseChain,
+  type BentoGridProps,
+  type BentoTileProps,
+  type BentoTileVariant,
+} from "./BentoGrid";

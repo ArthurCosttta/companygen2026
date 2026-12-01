@@ -8,6 +8,7 @@ import {
   serializeCreditOp,
 } from './access-and-checkout.mjs';
 import { scrubObject, scrubPii } from './pii-scrubber.mjs';
+import { appendSessionTimelineEvent, querySessionTimeline } from './crash-telemetry.mjs';
 
 const VALID_CATEGORIES = new Set(['vitrine', 'whatsapp', 'creditos', 'outro']);
 const VALID_FEEDBACK_RATINGS = new Set(['easy', 'medium', 'stuck']);
@@ -641,6 +642,32 @@ export async function handleSupportAndQrClientRoutes(req, res, ctx) {
       const storeName = scrubPii(String(body?.storeName || '').trim()).slice(0, 120);
       const userEmail = String(user?.email || body?.email || '').trim().slice(0, 120);
       const contextMeta = redactContext(body?.contextMeta);
+      const sessionId = String(req.headers['x-cg-session-id'] || body?.contextMeta?.sessionId || '').trim();
+      const correlationId = String(req.headers['x-cg-correlation-id'] || '').trim();
+      if (sessionId) {
+        contextMeta.sessionId = sessionId.slice(0, 32);
+        const xray = await querySessionTimeline({
+          root,
+          userId: user.id,
+          sessionId,
+          limit: 25,
+        }).catch(() => null);
+        if (xray?.ok) {
+          contextMeta.sessionTimeline = xray.events;
+          contextMeta.aiDiagnosticCapsule = xray.aiDiagnosticCapsule;
+        }
+        await appendSessionTimelineEvent({
+          root,
+          userId: user.id,
+          sessionId,
+          correlationId,
+          actor: 'merchant',
+          phase: 'SUPPORT',
+          event: 'support_ticket_opened',
+          status: 200,
+          details: { category, subject },
+        }).catch(() => {});
+      }
 
       let validAttachmentDataUrl = null;
       if (body?.attachmentDataUrl !== undefined && body?.attachmentDataUrl !== null && String(body.attachmentDataUrl).trim() !== '') {

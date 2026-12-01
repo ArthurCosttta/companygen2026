@@ -1,0 +1,15 @@
+[
+  {
+    "id": "94cc3577-9dff-4621-9190-b8240eacf186",
+    "code": "AI10-8106-A85E",
+    "hash": "19c126ce3c8241a4c4ac442d4f6902cf30b85127df501f66d987b1629521d50c",
+    "masked": "AI10-****-A85E",
+    "codeType": "invite_only",
+    "credits": 100,
+    "maxRedemptions": 5,
+    "redemptionCount": 0,
+    "status": "active",
+    "note": "Cliente 01 — Alexandre Variedades (Admin)",
+    "createdAt": "2026-11-20T19:41:12.585Z"
+  }
+]

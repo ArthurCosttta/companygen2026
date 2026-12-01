@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  relativeLuminanceHex as sharedRelativeLuminanceHex,
+  contrastRatioHex as sharedContrastRatioHex,
+  mixHexColor as sharedMixHexColor,
+} from '../color-math.mjs';
 import { deriveOklchPaletteSystem, pickContrastInk, tuneHexForMinContrast } from './visual-math-engine.mjs';
 
 /**
@@ -35,31 +40,12 @@ export function clampNum(val, min, max, fallback) {
   return Math.min(max, Math.max(min, n));
 }
 
-function hexToRgb(hex) {
-  const clean = String(hex || '').replace('#', '').trim();
-  if (!/^[0-9a-f]{6}$/i.test(clean)) return { r: 17, g: 24, b: 39 };
-  return {
-    r: parseInt(clean.slice(0, 2), 16),
-    g: parseInt(clean.slice(2, 4), 16),
-    b: parseInt(clean.slice(4, 6), 16),
-  };
-}
-
 export function relativeLuminance(hex) {
-  const { r, g, b } = hexToRgb(hex);
-  const toLin = (c) => {
-    const s = c / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * toLin(r) + 0.7152 * toLin(g) + 0.0722 * toLin(b);
+  return sharedRelativeLuminanceHex(hex, { r: 17, g: 24, b: 39 });
 }
 
 export function contrastRatio(hexA, hexB) {
-  const l1 = relativeLuminance(hexA);
-  const l2 = relativeLuminance(hexB);
-  const hi = Math.max(l1, l2);
-  const lo = Math.min(l1, l2);
-  return (hi + 0.05) / (lo + 0.05);
+  return sharedContrastRatioHex(hexA, hexB, { fallback: { r: 17, g: 24, b: 39 } });
 }
 
 export function pickAccessibleInk(bgHex) {
@@ -69,19 +55,7 @@ export function pickAccessibleInk(bgHex) {
 }
 
 function mixHexColor(hexA, hexB, weightB) {
-  const parse = (hx) => {
-    const clean = String(hx || '').replace('#', '').trim().padEnd(6, '0').slice(0, 6);
-    const num = parseInt(clean, 16);
-    if (!Number.isFinite(num)) return [15, 23, 42];
-    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-  };
-  const [r1, g1, b1] = parse(hexA);
-  const [r2, g2, b2] = parse(hexB);
-  const clamp = (n) => Math.max(0, Math.min(255, Math.round(n)));
-  const r = clamp(r1 + (r2 - r1) * weightB);
-  const g = clamp(g1 + (g2 - g1) * weightB);
-  const b = clamp(b1 + (b2 - b1) * weightB);
-  return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  return sharedMixHexColor(hexA, hexB, weightB, { r: 15, g: 23, b: 42 });
 }
 
 export function ensureAccessibleAccent(accentHex, bgHex, isDark, primaryHex = '#111827') {

@@ -1,8 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { getActivePrompt, getActivePromptDescriptor, getStageModelConfig } from './lib/prompt-registry.mjs';
+import { resolveAiProvider } from './lib/ai-provider-registry.mjs';
+import { callGlmCompletion } from './lib/store-pipeline.mjs';
+import { parseStrictJsonFromLlm } from '../shared/store-brief/store-brief-schema.mjs';
+import { parseOnboardingQuestionsResponse } from './lib/parse-onboarding-questions.mjs';
 import {
   FORMULA_V9_VERSION,
   FormulaV9DocumentSchema,
@@ -29,13 +32,13 @@ import {
 } from './storefront-experience-matrix.mjs';
 import { recordSystemIncident } from './admin-console.mjs';
 import { runDesignCritic } from './design-critic.mjs';
-import { generateRunPodImage } from './runpod-media.mjs';
 import { buildArchitectInputPacket } from './store-semantic-dossier.mjs';
 import { resolveSectionSurfaceTokens } from '../shared/formula-ir/atomic-grammar.mjs';
 import { compileImagePromptFromMolde } from '../shared/formula-ir/image-moldes.mjs';
 import {
   generateContextualBriefQuestions,
   parseOrRepairBriefQuestionsJson,
+  inspectPersonalizedBriefQuestions,
 } from '../shared/formula-ir/brief-questions.mjs';
 import {
   buildRecommendedPagesForProfile,
@@ -62,11 +65,6 @@ import {
   buildNeutralFallbackV9Document,
   buildOnboardingAutofillMessages,
 } from './glm-architect-prompt.mjs';
-import {
-  buildMoldeAppJs,
-  buildMoldeStylesCss,
-  renderMoldeHtmlPage,
-} from './molde-html-emitter.mjs';
 
 export function getStorefrontMoldeDir(directory) {
   return path.join(directory, 'storefront-molde');
@@ -142,45 +140,33 @@ function detectImageMagicExt(buffer) {
   return null;
 }
 
-function readFallbackDotEnv() {
-  const out = {};
-  try {
-    const envPath = fileURLToPath(new URL('../.env', import.meta.url));
-    if (existsSync(envPath)) {
-      for (const line of readFileSync(envPath, 'utf8').split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-        const eq = trimmed.indexOf('=');
-        if (eq > 0) {
-          out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim().replace(/^['"]|['"]$/g, '');
-        }
-      }
-    }
-  } catch {}
-  return out;
-}
-
 export async function callGlm53Json({
   systemPrompt,
   userPrompt,
   messages,
-  maxTokens = 2800,
-  timeoutMs = 55000,
+  maxTokens = 1600,
+  timeoutMs = 25000,
   enableThinking = false,
+  retries = 1,
   fetchImpl = fetch,
+  stage = 'storefront',
 } = {}) {
-  const dotEnv = (!process.env.GLM_API_KEY || !process.env.GLM_ENDPOINT_URL) ? readFallbackDotEnv() : {};
-  const apiKey = String(process.env.GLM_API_KEY || dotEnv.GLM_API_KEY || '').trim();
-  const baseEndpoint = String(process.env.GLM_ENDPOINT_URL || dotEnv.GLM_ENDPOINT_URL || '').trim().replace(/\/$/, '');
-  const model = String(process.env.GLM_MODEL || dotEnv.GLM_MODEL || 'zai-org/GLM-5.3').trim() || 'zai-org/GLM-5.3';
+  const choice = getStageModelConfig(stage);
+  const selected = resolveAiProvider(choice.provider);
+  const apiKey = String(selected.apiKey || '').trim();
+  const baseEndpoint = String(selected.baseUrl || '').trim().replace(/\/$/, '');
+  const model = String(choice.model || selected.defaultModel).trim();
   if (!apiKey || !baseEndpoint) {
-    return { ok: false, data: null, error: 'GLM_NOT_CONFIGURED' };
+    if (choice.provider === 'deepseek') throw new Error('DEEPSEEK_API_KEY ausente. Configure a chave antes de solicitar esta geração.');
+    return { ok: false, data: null, error: 'MODEL_NOT_CONFIGURED' };
   }
 
   const chatUrl = baseEndpoint.endsWith('/chat/completions')
     ? baseEndpoint
     : `${baseEndpoint}/chat/completions`;
-  const effectiveTimeout = Math.max(Number(process.env.GLM_TIMEOUT_MS || 0), timeoutMs, 30000);
+  // Nunca ultrapassa 60s por chamada JSON para o cliente (110s) nunca abortar antes do fallback do servidor
+  const requestedTimeout = Number(timeoutMs) > 0 ? Number(timeoutMs) : Number(process.env.GLM_TIMEOUT_MS || 25000);
+  const perAttemptTimeout = Math.max(4000, Math.min(60000, Math.round(requestedTimeout)));
   const msgList = Array.isArray(messages) && messages.length > 0
     ? messages
     : [
@@ -188,41 +174,65 @@ export async function callGlm53Json({
         { role: 'user', content: userPrompt || '{}' },
       ];
 
-  try {
-    const res = await fetchImpl(chatUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0.3,
-        max_tokens: maxTokens,
-        chat_template_kwargs: { enable_thinking: Boolean(enableThinking) },
-        messages: msgList,
-      }),
-      signal: AbortSignal.timeout(effectiveTimeout),
-    });
-    if (!res.ok) {
-      return { ok: false, data: null, error: `GLM_HTTP_${res.status}` };
+  const maxAttempts = Math.max(1, Math.min(2, Number(retries ?? 1) + 1));
+  let lastError = 'GLM_ERR';
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const startedAt = Date.now();
+    try {
+      const res = await fetchImpl(chatUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0.25,
+          max_tokens: maxTokens,
+          thinking: { type: enableThinking ? 'enabled' : 'disabled' },
+          messages: msgList,
+        }),
+        signal: AbortSignal.timeout(perAttemptTimeout),
+      });
+      if (!res.ok) {
+        lastError = `GLM_HTTP_${res.status}`;
+        if ([429, 502, 503, 504].includes(res.status) && attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+        return { ok: false, data: null, error: lastError, elapsedMs: Date.now() - startedAt };
+      }
+      const json = await res.json();
+      const raw = String(json?.choices?.[0]?.message?.content || '')
+        .replace(/<think>[\s\S]*?<\/think>/gi, '')
+        .replace(/^```(?:json)?/i, '')
+        .replace(/```$/i, '')
+        .trim();
+      const start = raw.indexOf('{');
+      const end = raw.lastIndexOf('}');
+      if (start < 0 || end <= start) {
+        lastError = 'GLM_NO_JSON';
+        if (attempt < maxAttempts) continue;
+        return { ok: false, data: null, error: lastError, usage: json?.usage || null, elapsedMs: Date.now() - startedAt };
+      }
+      const parsed = JSON.parse(raw.slice(start, end + 1));
+      const usage = json?.usage || null;
+      if (usage?.total_tokens) {
+        console.log(
+          `[AI JSON] provider=${choice.provider} model=${model} ms=${Date.now() - startedAt} prompt=${usage.prompt_tokens || 0} completion=${usage.completion_tokens || 0} cache_hit=${usage.prompt_cache_hit_tokens || 0} cache_miss=${usage.prompt_cache_miss_tokens || 0}`,
+        );
+      }
+      return { ok: true, data: parsed, model, provider: choice.provider, usage, elapsedMs: Date.now() - startedAt };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : 'GLM_ERR';
+      if (attempt < maxAttempts && !/abort|timeout/i.test(lastError)) {
+        await new Promise((r) => setTimeout(r, 400));
+        continue;
+      }
     }
-    const json = await res.json();
-    const raw = String(json?.choices?.[0]?.message?.content || '')
-      .replace(/<think>[\s\S]*?<\/think>/gi, '')
-      .replace(/^```(?:json)?/i, '')
-      .replace(/```$/i, '')
-      .trim();
-    const start = raw.indexOf('{');
-    const end = raw.lastIndexOf('}');
-    if (start < 0 || end <= start) {
-      return { ok: false, data: null, error: 'GLM_NO_JSON' };
-    }
-    const parsed = JSON.parse(raw.slice(start, end + 1));
-    return { ok: true, data: parsed, model };
-  } catch (err) {
-    return { ok: false, data: null, error: err instanceof Error ? err.message : 'GLM_ERR' };
   }
+  return { ok: false, data: null, error: lastError };
 }
 
 function dimensionsForAspect(aspect) {
@@ -451,43 +461,20 @@ function bindImageUrlToDoc(doc, job, assetUrl) {
 
 export async function writeStorefrontMoldeToDisk({ directory, formulasIr, imageJobs }) {
   const moldeDir = getStorefrontMoldeDir(directory);
-  await mkdir(path.join(moldeDir, 'pages'), { recursive: true });
   await mkdir(path.join(moldeDir, 'data'), { recursive: true });
   await mkdir(path.join(moldeDir, 'assets', 'generated'), { recursive: true });
 
   await atomicWriteText(path.join(moldeDir, 'data', 'formulas-ir.json'), JSON.stringify(formulasIr, null, 2));
+  const storeTitle = String(formulasIr?.storeInfo?.name || 'Vitrine Online').replace(/[<>&]/g, '');
+  await atomicWriteText(
+    path.join(moldeDir, 'index.html'),
+    `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${storeTitle}</title></head><body><main id="storefront-molde-root" data-rehydrated="1"></main></body></html>`,
+  );
   if (Array.isArray(imageJobs)) {
     await atomicWriteText(path.join(moldeDir, 'data', 'image-jobs.json'), JSON.stringify(imageJobs, null, 2));
   }
-  const tokens = formulasIr?.designTokens || formulasIr?.themeTokens || {};
-  await atomicWriteText(path.join(moldeDir, 'styles.css'), buildMoldeStylesCss(tokens));
-  await atomicWriteText(path.join(moldeDir, 'app.js'), buildMoldeAppJs());
 
-  const writtenFiles = ['data/formulas-ir.json', 'data/image-jobs.json', 'styles.css', 'app.js'];
-
-  const homeSections = Array.isArray(formulasIr?.sections) ? formulasIr.sections : null;
-  if (homeSections && homeSections.length > 0) {
-    const homeHtml = renderMoldeHtmlPage({
-      page: {
-        filename: 'index.html',
-        title: formulasIr?.storeInfo?.name || 'Vitrine',
-        sections: homeSections,
-      },
-      formulasIr,
-    });
-    await atomicWriteText(path.join(moldeDir, 'index.html'), homeHtml);
-    writtenFiles.push('index.html');
-  }
-
-  for (const page of formulasIr?.pages || []) {
-    const cleanRel = String(page.filename || 'index.html').replace(/^\/+/, '');
-    if (cleanRel.includes('..') || cleanRel.includes('\\') || !/^[a-z0-9._/-]+\.html$/i.test(cleanRel)) continue;
-    if (cleanRel === 'index.html' && homeSections && homeSections.length > 0) continue;
-    const target = path.resolve(moldeDir, cleanRel);
-    if (!target.startsWith(path.resolve(moldeDir) + path.sep)) continue;
-    await atomicWriteText(target, renderMoldeHtmlPage({ page, formulasIr }));
-    writtenFiles.push(cleanRel);
-  }
+  const writtenFiles = ['index.html', 'data/formulas-ir.json', 'data/image-jobs.json'];
 
   if (isCloudStorageEnabled()) {
     const storageUid = path.basename(path.resolve(directory));
@@ -685,485 +672,6 @@ function extractExplicitReplacementCopy(instruction = '') {
   const afterColon = String(instruction || '').match(/(?:para|por|como|em)\s*:\s*(.+)$/i);
   if (afterColon?.[1]) return stripAiDashFlags(afterColon[1].trim());
   return '';
-}
-
-export async function generateFullStorefrontMolde({
-  user,
-  directory,
-  profile,
-  useGlm = true,
-  generateImages = false,
-  maxImages = 5,
-  includeArtPack = false,
-  layoutArchetype = '',
-  selectedAddons = [],
-  chargeCredits = true,
-  clientJobId = '',
-  briefAnswers = {},
-  questionsJson = null,
-  isAborted = null,
-  root = '',
-  readJsonFile,
-  atomicWriteJson,
-  loadProfileState,
-  saveProfileFn,
-} = {}) {
-  setStoreMoldeJobStage(clientJobId, 'reading_catalog', 'Lendo catálogo');
-  const selectedAddonsList = Array.isArray(selectedAddons)
-    ? selectedAddons.map((x) => String(typeof x === 'object' ? x?.id || '' : x).trim()).filter(Boolean)
-    : [];
-  const effectiveIncludeArtPack = Boolean(includeArtPack) || selectedAddonsList.includes('art_pack');
-  const actionKey = effectiveIncludeArtPack ? 'generate_full_storefront_with_art' : 'generate_full_storefront';
-  const fullCost = CREDIT_ACTION_COSTS[actionKey] || (effectiveIncludeArtPack ? 15 : 10);
-  let creditResult = null;
-  if (chargeCredits) {
-    const currentBal = await getCreditBalance({
-      user,
-      bearer: user?.bearer,
-      directory,
-      readJsonFile,
-    });
-    if (currentBal < fullCost) {
-      const insufficient = {
-        ok: false,
-        status: 402,
-        error: 'CREDITS_INSUFFICIENT',
-        message: `Saldo insuficiente (${currentBal} cr disponíveis, necessário ${fullCost} cr).`,
-        balance: currentBal,
-        required: fullCost,
-      };
-      setStoreMoldeJobStage(clientJobId, 'error', 'Créditos insuficientes', { status: 402 });
-      void recordSystemIncident({
-        root,
-        type: 'credit_blocked_402',
-        userId: user?.id,
-        detail: `${actionKey} bloqueado por saldo insuficiente`,
-        readJsonFile,
-        atomicWriteJson,
-      });
-      return insufficient;
-    }
-  }
-
-  try {
-    let doc = null;
-    let rawAtomicBlueprint = null;
-    let generatedBy = 'neutral-v9-fallback';
-    let modelUsed = 'structural-fallback';
-    const dossier = buildArchitectInputPacket(profile);
-    const resolvedArch = resolveLayoutArchetype({ layoutArchetype, dossier, profile });
-    let resolvedArchetypeId = resolvedArch.id;
-
-    let glmAttemptedAndFailed = false;
-    setStoreMoldeJobStage(clientJobId, 'designing_experience', 'Desenhando experiência', {
-      microMessage: `Analisando ${Array.isArray(profile?.catalog?.products) ? profile.catalog.products.length : 0} itens de ${profile?.business?.name || 'sua loja'} e estruturando seções`,
-    });
-    if (useGlm) {
-      const storeIdentityId =
-        profile?.brand?.storeIdentityId ||
-        computeStoreIdentityId({
-          slug: profile?.publishedStore?.slug || profile?.business?.name || '',
-          niche: profile?.business?.segment || '',
-          name: profile?.business?.name || '',
-        });
-      setStoreMoldeJobStage(clientJobId, 'designing_experience', 'Desenhando experiência', {
-        microMessage: `Dossiê montado: carro-chefe "${dossier?.flagshipProduct?.name || 'Catálogo Principal'}" · arquitetura ${resolvedArch.label}`,
-      });
-      const archRes = await runMultiPhaseAtomicArchitecture({
-        dossier,
-        profile,
-        briefAnswers,
-        questionsJson,
-        layoutArchetype: resolvedArch.id,
-        selectedAddons: selectedAddonsList,
-        callGlm53Json,
-      });
-      if (archRes.ok && archRes.blueprint) {
-        resolvedArchetypeId = archRes.layoutArchetype || resolvedArch.id;
-        setStoreMoldeJobStage(clientJobId, 'designing_experience', 'Desenhando experiência', {
-          microMessage: `GLM entregou ${(archRes.blueprint.sections || []).length} seções exclusivas para ${profile?.business?.name || 'a loja'}`,
-        });
-        const d = archRes.blueprint;
-        const baseDoc = buildNeutralFallbackV9Document(profile);
-        if (Array.isArray(d.sections) && d.sections.length >= 2) {
-          const preCheck = hydrateAndValidateBlueprint({ blueprint: d, profile, generatedImagesBySlot: {} });
-          if (preCheck.ok) {
-            const auditedPre = auditAndRepairAtomicBlueprint(preCheck.data, profile);
-            rawAtomicBlueprint = auditedPre.data || preCheck.data;
-            const brandPrimaryHex = safeCssHex(
-              profile?.brand?.primaryColor || preCheck.data?.brandTokens?.colors?.primary || baseDoc.designTokens?.accent,
-              baseDoc.designTokens?.accent || '#18181B',
-            );
-            const brandDesignTokens = deriveThemeTokensFromHex(brandPrimaryHex, baseDoc.designTokens);
-            const editorialReqs = Array.isArray(d.imageRequests)
-              ? d.imageRequests.filter((r) => r?.source !== 'catalog_sku').slice(0, 5)
-              : [];
-            const mappedImagePlan = editorialReqs.map((req, idx) => ({
-              slotId: String(req?.slotId || `img_slot_${idx + 1}`),
-              targetSectionId: String(req?.targetSectionId || 'sec_hero'),
-              role:
-                idx === 0 || req?.slotId === 'img_hero_main'
-                  ? 'hero'
-                  : String(req?.slotId || '').includes('banner')
-                    ? 'lifestyle_banner'
-                    : 'section_illustration',
-              aspect:
-                req?.aspectRatio === '4:3' || req?.aspectRatio === '4:5' || req?.aspectRatio === '1:1' || req?.aspectRatio === '16:10'
-                  ? req.aspectRatio
-                  : '16:9',
-              tier: idx === 0 ? 'flux-dev' : 'flux-schnell',
-              promptEn: stripDashesText(String(req?.prompt || '')).slice(0, 1000),
-              negativePrompt: stripDashesText(String(req?.negativePrompt || '')).slice(0, 350),
-              status: 'pending',
-            }));
-            doc = sanitizeFormulaV9Document(
-              {
-                ...baseDoc,
-                layoutGrid: archRes.layoutGrid || resolvedArch.layoutGrid,
-                visualDirection: archRes.visualDirection || resolvedArch.visualDirection,
-                ...(archRes.artDirectionBible ? { artDirectionBible: archRes.artDirectionBible } : {}),
-                designTokens: brandDesignTokens,
-                storeIdentityId,
-                imagePlan: mappedImagePlan.length > 0 ? mappedImagePlan : baseDoc.imagePlan,
-                generatedBy: 'glm-atomic-v3',
-                modelUsed: archRes.modelUsed || 'zai-org/GLM-5.3',
-              },
-              profile,
-            );
-            generatedBy = 'glm-atomic-v3';
-            modelUsed = archRes.modelUsed || 'zai-org/GLM-5.3';
-          } else {
-            glmAttemptedAndFailed = true;
-          }
-        } else {
-          glmAttemptedAndFailed = true;
-        }
-      } else if (archRes.error && archRes.error !== 'GLM_NOT_CONFIGURED') {
-        glmAttemptedAndFailed = true;
-      }
-    }
-
-    if (!doc) {
-      doc = buildNeutralFallbackV9Document(profile);
-      doc.layoutGrid = resolvedArch.layoutGrid;
-      doc.visualDirection = resolvedArch.visualDirection;
-    }
-
-    doc = attachStoreSnapshotToDoc(doc, profile);
-
-    const moldeDir = getStorefrontMoldeDir(directory);
-    await mkdir(path.join(moldeDir, 'assets', 'generated'), { recursive: true });
-    // Remove artefatos antigos v8.2 antes de gerar v9.0 (mantendo uploads reais brand_logo / storefront_front)
-    for (const stale of [
-      'assets/generated/s02_hero.png',
-      'assets/generated/s03_thumb.png',
-      'assets/generated/s04_banner.png',
-      'assets/generated/s05_feat.png',
-      'assets/generated/s06_map.png',
-      'pages/rotina.html',
-      'pages/catalogo.html',
-      'pages/contato.html',
-    ]) {
-      await rm(path.join(moldeDir, stale), { force: true }).catch(() => {});
-    }
-
-    const editorialCap = effectiveIncludeArtPack
-      ? Math.min(5, Math.max(0, maxImages))
-      : Math.min(2, Math.max(0, maxImages));
-    const imageJobs = Array.isArray(doc.imagePlan) ? doc.imagePlan.slice(0, editorialCap) : [];
-    const apiKey = String(process.env.IMAGE_API_KEY || process.env.GLM_API_KEY || '').trim();
-
-    const generatedImagesBySlot = {};
-    const categoryGeneratedAssets = {};
-    setStoreMoldeJobStage(clientJobId, 'generating_media', 'Criando e buscando fotos', {
-      progressPct: 72,
-      microMessage: 'Preparando artes principais e fotos do catálogo',
-    });
-
-    if (generateImages && imageJobs.length > 0 && apiKey) {
-      for (let i = 0; i < imageJobs.length; i += 3) {
-        const chunk = imageJobs.slice(i, i + 3);
-        await Promise.all(
-          chunk.map(async (job) => {
-            try {
-              const dims = dimensionsForAspect(job.aspect);
-              const runpodKind = job.tier === 'flux-dev' ? 'hero_dev' : 'schnell';
-              let generated;
-              try {
-                generated = await generateRunPodImage({
-                  prompt: job.promptEn,
-                  negativePrompt: job.negativePrompt || '',
-                  artDirectionBible: doc.artDirectionBible,
-                  kind: runpodKind,
-                  width: dims.width,
-                  height: dims.height,
-                  timeoutMs: 90000,
-                });
-              } catch {
-                generated = await generateRunPodImage({
-                  prompt: job.promptEn,
-                  negativePrompt: job.negativePrompt || '',
-                  artDirectionBible: doc.artDirectionBible,
-                  kind: 'schnell',
-                  width: dims.width,
-                  height: dims.height,
-                  timeoutMs: 90000,
-                });
-              }
-              const ext = generated.ext || 'webp';
-              const fileName = `${job.slotId}.${ext}`;
-              const relPath = `assets/generated/${fileName}`;
-              await atomicWriteBuffer(path.join(moldeDir, relPath), generated.buffer);
-              job.filename = fileName;
-              job.relativePath = relPath;
-              job.assetUrl = `/api/store-molde/${encodeURIComponent(user.id)}/${relPath}`;
-              job.status = 'completed';
-              job.modelUsed = generated.model;
-              job.elapsedMs = generated.elapsedMs;
-              generatedImagesBySlot[job.slotId] = job.assetUrl;
-              const catHint = String(job.targetSectionId || '').replace(/^cat:/i, '').trim().toLowerCase();
-              if (catHint && !catHint.startsWith('sec_')) {
-                categoryGeneratedAssets[catHint] = job.assetUrl;
-              }
-              doc = bindImageUrlToDoc(doc, job, job.assetUrl);
-              setStoreMoldeJobStage(clientJobId, 'generating_media', 'Criando e buscando fotos', {
-                progressPct: 72,
-                microMessage: `Imagem salva (${Object.keys(generatedImagesBySlot).length}/${imageJobs.length}): ${job.role || job.slotId}`,
-              });
-            } catch (err) {
-              job.status = 'error';
-              job.error = err instanceof Error ? err.message : 'IMAGE_ERR';
-            }
-          }),
-        );
-      }
-    }
-
-    // Enriquece TODOS os SKUs ativos sem foto (RunPod em lote para carros-chefe + busca web fallback)
-    let profileForHydration = profile;
-    if (Array.isArray(profile?.catalog?.products) && profile.catalog.products.length > 0) {
-      const mediaRes = await enrichCatalogProductsMedia({
-        products: profile.catalog.products,
-        dossier,
-        artDirectionBible: doc.artDirectionBible,
-        storeName: profile?.business?.name || 'Loja',
-        segment: profile?.business?.segment || 'Comércio Local',
-        userId: user?.id || 'visitor',
-        moldeDir,
-        apiKey,
-        generateImages,
-        includeArtPack: effectiveIncludeArtPack,
-        runpodGenerator: generateRunPodImage,
-        writeBufferFn: atomicWriteBuffer,
-        uploadStorageFn: isCloudStorageEnabled()
-          ? ({ userId: uid, relativePath, bytes }) =>
-              uploadStorefrontFileToStorage({ userId: uid, relativePath, bytes })
-          : null,
-        categoryImages: categoryGeneratedAssets,
-      }).catch(() => null);
-      if (mediaRes?.products) {
-        profileForHydration = {
-          ...profile,
-          catalog: { ...(profile.catalog || {}), products: mediaRes.products },
-        };
-        doc = attachStoreSnapshotToDoc(doc, profileForHydration);
-        if (mediaRes.enrichedCount > 0) {
-          setStoreMoldeJobStage(clientJobId, 'generating_media', 'Criando e buscando fotos', {
-            progressPct: 76,
-            microMessage: `Catálogo ilustrado: ${mediaRes.enrichedCount} produto(s) com foto real`,
-          });
-        }
-      }
-    }
-
-    if (rawAtomicBlueprint) {
-      setStoreMoldeJobStage(clientJobId, 'hydrating_blueprint', 'Montando seções atômicas');
-      const hydrated = hydrateAndValidateBlueprint({
-        blueprint: rawAtomicBlueprint,
-        profile: profileForHydration,
-        generatedImagesBySlot,
-      });
-      if (hydrated.ok) {
-        const finalAudit = auditAndRepairAtomicBlueprint(hydrated.data, profileForHydration);
-        doc.atomicBlueprint = finalAudit.data || hydrated.data;
-        if (doc.atomicBlueprint?.brandTokens) {
-          doc.atomicBlueprint.brandTokens.layoutArchetype = resolvedArchetypeId;
-          doc.atomicBlueprint.brandTokens.archetype = resolvedArchetypeId;
-        }
-        const heroSec = doc.atomicBlueprint.sections.find(
-          (s) => s.tuple[1] === 'hero_split' || s.tuple[1] === 'hero_centered' || s.tuple[0].includes('hero'),
-        );
-        if (heroSec) {
-          const getSlot = (role) => heroSec.textSlots.find((t) => t.micro?.[1] === role)?.micro?.[2];
-          doc.sections = (doc.sections || []).map((sec) => {
-            if (sec.type === 'HeroSection') {
-              return {
-                ...sec,
-                config: {
-                  ...sec.config,
-                  eyebrow: '',
-                  title: getSlot('display') || getSlot('heading') || sec.config?.title,
-                  subtitle: getSlot('body') || sec.config?.subtitle,
-                  imageUrl: heroSec.resolvedMedia?.imageUrl || sec.config?.imageUrl,
-                },
-              };
-            }
-            return sec;
-          });
-        }
-      }
-    }
-
-    // Guardrail estético minimalista pós-geração: remove eyebrows decorativos acima dos títulos
-    if (Array.isArray(doc.sections)) {
-      doc.sections = doc.sections.map((sec) => {
-        if (!sec?.config || typeof sec.config !== 'object') return sec;
-        const nextConfig = { ...sec.config };
-        if ('eyebrow' in nextConfig) nextConfig.eyebrow = '';
-        if (Array.isArray(nextConfig.cards)) {
-          nextConfig.cards = nextConfig.cards.map((c) =>
-            c && typeof c === 'object' ? { ...c, eyebrow: '' } : c,
-          );
-        }
-        return { ...sec, config: nextConfig };
-      });
-    }
-
-    doc.storeInfo = {
-      ...(doc.storeInfo || {}),
-      layoutArchetype: resolvedArchetypeId,
-      selectedAddons: selectedAddonsList,
-      includeArtPack: effectiveIncludeArtPack,
-    };
-    doc.imagePlan = imageJobs;
-    setStoreMoldeJobStage(clientJobId, 'publishing', 'Publicando página');
-
-    if (typeof isAborted === 'function' && isAborted()) {
-      setStoreMoldeJobStage(clientJobId, 'error', 'Geração cancelada pelo cliente', { progressPct: 0 });
-      return {
-        ok: false,
-        aborted: true,
-        debited: 0,
-        creditsCharged: 0,
-      };
-    }
-
-    const { writtenFiles } = await serializeMoldeMutation(directory, async () => {
-      const writeRes = await writeStorefrontMoldeToDisk({
-        directory,
-        formulasIr: doc,
-        imageJobs,
-      });
-      await persistIrIntoProfile({
-        user,
-        directory,
-        formulasIr: doc,
-        imageJobs,
-        loadProfileState,
-        saveProfileFn,
-        forceOverwriteHero: true,
-      }).catch(() => null);
-      return writeRes;
-    });
-
-    const fellBackToStructural =
-      glmAttemptedAndFailed &&
-      generatedBy !== 'glm-architect-v9' &&
-      generatedBy !== 'glm-atomic-v3';
-
-    let debitedAmount = 0;
-    let finalBalanceAfter = await getCreditBalance({
-      user,
-      bearer: user?.bearer,
-      directory,
-      readJsonFile,
-    });
-
-    if (typeof isAborted === 'function' && isAborted()) {
-      setStoreMoldeJobStage(clientJobId, 'error', 'Conexão encerrada antes da cobrança', { progressPct: 0 });
-      return {
-        ok: false,
-        aborted: true,
-        debited: 0,
-        creditsCharged: 0,
-        balanceAfter: finalBalanceAfter,
-      };
-    }
-
-    if (chargeCredits && fellBackToStructural) {
-      void recordSystemIncident({
-        root,
-        type: 'glm_fallback_triggered',
-        userId: user?.id,
-        detail: `generateFullStorefrontMolde caiu em structural-fallback e não cobrou ${fullCost} cr`,
-        readJsonFile,
-        atomicWriteJson,
-      });
-    } else if (chargeCredits) {
-      creditResult = await debitCredits({
-        user,
-        bearer: user?.bearer,
-        directory,
-        action: actionKey,
-        amount: fullCost,
-        metadata: {
-          version: FORMULA_V9_VERSION,
-          generatedBy,
-          layoutArchetype: resolvedArchetypeId,
-          includeArtPack: effectiveIncludeArtPack,
-          selectedAddons: selectedAddonsList,
-          phase: 'commit',
-        },
-        readJsonFile,
-        atomicWriteJson,
-      });
-      if (!creditResult.ok) {
-        setStoreMoldeJobStage(clientJobId, 'error', 'Créditos insuficientes', { status: 402 });
-        return creditResult;
-      }
-      debitedAmount = creditResult.debited || fullCost;
-      finalBalanceAfter = creditResult.balanceAfter ?? finalBalanceAfter;
-    }
-
-    setStoreMoldeJobStage(clientJobId, 'completed', 'Página no ar', {
-      modelUsed,
-      generatedBy,
-      layoutArchetype: resolvedArchetypeId,
-    });
-
-    return {
-      ok: true,
-      formulasIr: doc,
-      imageJobs,
-      writtenFiles,
-      layoutArchetype: resolvedArchetypeId,
-      includeArtPack: effectiveIncludeArtPack,
-      selectedAddons: selectedAddonsList,
-      debited: debitedAmount,
-      creditsCharged: debitedAmount,
-      balanceAfter: finalBalanceAfter,
-      modelUsed,
-      generatedBy,
-    };
-  } catch (err) {
-    if (chargeCredits && creditResult?.ok && creditResult?.debited) {
-      await refundCredits({
-        user,
-        bearer: user?.bearer,
-        directory,
-        action: actionKey,
-        amount: creditResult.debited,
-        metadata: {
-          reason: err instanceof Error ? err.message : 'generation_failed',
-          referenceId: creditResult?.entry?.id,
-        },
-        readJsonFile,
-        atomicWriteJson,
-      }).catch(() => {});
-    }
-    setStoreMoldeJobStage(clientJobId, 'error', 'Erro ao gerar loja', { progressPct: 0 });
-    throw err;
-  }
 }
 
 function slugifyTitle(title, fallback = 'pagina') {
@@ -1502,6 +1010,7 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
       productsSample,
     });
     const glmRes = await callGlm53Json({
+      stage: 'autofill',
       systemPrompt,
       userPrompt,
       maxTokens: 220,
@@ -1672,49 +1181,153 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
       });
     }
 
-    const strictGlm = body?.strictGlm === true;
     const storeAddress = stripDashesText(String(body?.storeAddress || profile?.business?.address || '').slice(0, 220));
     const hasStorefrontPhoto = Boolean(body?.hasStorefrontPhoto || profile?.brand?.storefrontPhotoUrl);
-    const productsText = stripDashesText(String(body?.productsText || '').slice(0, 600));
+    const productsText = stripDashesText(String(body?.productsText || '').slice(0, 12000));
     const businessGoal = stripDashesText(String(body?.businessGoal || profile?.business?.experienceGoal || '').slice(0, 240));
+    const catalogQuestionSample = [];
+    const sampledCategories = new Set();
+    for (const product of activeProducts) {
+      const category = String(product.category || 'Geral');
+      if (!sampledCategories.has(category)) {
+        catalogQuestionSample.push(product);
+        sampledCategories.add(category);
+      }
+      if (catalogQuestionSample.length >= 50) break;
+    }
+    for (const product of activeProducts) {
+      if (catalogQuestionSample.length >= 50) break;
+      if (!catalogQuestionSample.includes(product)) catalogQuestionSample.push(product);
+    }
     let parsedRes = null;
+    const questionDiagnostic = {
+      at: new Date().toISOString(), stage: 'onboarding', provider: '', model: '',
+      promptSource: '', promptHash: '', catalogCount: activeProducts.length,
+      productsTextChars: productsText.length, responseChars: 0, finishReason: '',
+      failureCode: '', errorClass: '',
+    };
+    questionDiagnostic.catalogSampleSent = catalogQuestionSample.map((product) => ({
+      sku: String(product.sku || product.id || ''), name: String(product.name || ''), category: String(product.category || ''),
+    }));
 
     if (body?.useGlm !== false) {
-      const glm = await callGlm53Json({
-        systemPrompt:
-          'Você é Estrategista de E-commerce PT-BR. Analise os SKUs reais, preços, categorias, descrição digitada pelo lojista, endereço e foto de fachada quando houver. Retorne APENAS JSON válido no formato BriefQuestionsJsonSchema com EXATAMENTE 5 perguntas genuinamente específicas para este negócio e opções customizadas citando produtos, categorias e diferenciais reais. NUNCA use perguntas genéricas padrão. PROIBIDO usar duplo hífen ou travessão.',
-        userPrompt: `Dossiê: ${JSON.stringify({
-          brand: dossier.brand,
-          flagship: dossier.flagshipProduct?.name,
-          priceRange,
-          storeAddress,
-          hasStorefrontPhoto,
-          productsText,
-          businessGoal,
-          categories: dossier.catalogSummary?.categories?.slice(0, 6).map((c) => `${c.name} (${c.count})`),
-          topSkus: topSkusPayload.slice(0, 8),
-          userPrompt,
-        })}. Responda JSON conciso: {schemaVersion:"1.0",detectedNiche,recommendedCampaignTheme,contextSummaryPt,questions:[{id,order,type:"single_choice_cards|multi_select_chips|short_text_input",title,helperText,recommendedDefault,options:[{id,label,hint}],mapsToTarget}]}. Cite produtos/serviços ou endereço reais. Gere exatamente 5 perguntas curtas (order 1..5, máximo 3 opções cada).`,
-        maxTokens: 1100,
-        timeoutMs: 65000,
-      });
-      if (glm.ok && glm.data) {
-        parsedRes = parseOrRepairBriefQuestionsJson(glm.data, { profile, campaignTheme, userPrompt, pageGoal });
+      try {
+        const selected = getStageModelConfig('onboarding');
+        const descriptor = getActivePromptDescriptor('desktop_onboarding_perguntas');
+        Object.assign(questionDiagnostic, { provider: selected.provider, model: selected.model,
+          promptSource: descriptor.source, promptHash: descriptor.hash });
+      } catch (error) {
+        questionDiagnostic.failureCode = 'prompt_or_model_configuration';
+        questionDiagnostic.errorClass = error?.constructor?.name || 'Error';
       }
+      const analyzerPromptText = questionDiagnostic.failureCode ? '' : getActivePrompt('desktop_onboarding_perguntas');
+      const requestHash = createHash('sha256').update(JSON.stringify({
+        promptHash: questionDiagnostic.promptHash, business: profile?.business, goal: businessGoal,
+        userPrompt, pageGoal, campaignTheme, storeAddress, hasStorefrontPhoto, productsText,
+        catalog: activeProducts.map((product) => [product.sku, product.name, product.category, product.description,
+          product.priceCents, Boolean(product.imageUrl)]),
+      })).digest('hex');
+      questionDiagnostic.requestHash = requestHash;
+      const catalogOverview = {
+        businessModel: String(profile?.business?.businessModel || body?.businessModel || 'produtos'),
+        totalActiveSkus: activeProducts.length,
+        catalogoCompletoConfirmado: activeProducts.length > 0,
+        priceRange,
+        avgPriceBRL: avgPriceCents > 0 ? formatBrlSimple(avgPriceCents) : 'Sob consulta',
+        hasConsultOnlyItems: activeProducts.some((p) => !Number(p.priceCents || 0)),
+        missingPhotosCount,
+        medicineItemsCount: activeProducts.filter((p) => /medicamento|rem[eé]dio/i.test(String(p.category || ''))).length,
+        medicineMissingPhotosCount: activeProducts.filter((p) => /medicamento|rem[eé]dio/i.test(String(p.category || '')) && !p.imageUrl).length,
+        hasLogo: Boolean(profile?.brand?.logoUrl),
+        pixDiscountPercent: Number(profile?.payment?.pixDiscountPercent || 0),
+        deliveryNotes: stripDashesText(String(profile?.delivery?.summary || profile?.business?.hours || '').slice(0, 140)),
+      };
+      let glmOk = false;
+      let glmData = null;
+      try {
+        if (questionDiagnostic.failureCode) throw new Error(questionDiagnostic.failureCode);
+        const cachedResponse = await readJsonFile(path.join(directory, 'onboarding-questions-last-response.json'), null);
+        const glmStream = cachedResponse?.requestHash === requestHash && cachedResponse?.finishReason === 'stop'
+          ? { content: cachedResponse.content, finishReason: cachedResponse.finishReason }
+          : await callGlmCompletion({
+          systemPrompt: analyzerPromptText,
+          stage: 'onboarding',
+          userContent: `Dossiê completo do negócio: ${JSON.stringify({
+            businessModel: String(profile?.business?.businessModel || body?.businessModel || 'produtos'),
+            brand: dossier.brand,
+            flagship: dossier.flagshipProduct?.name,
+            catalogOverview,
+            nicheGuidance: /farm[aá]cia|drogaria/i.test(String(profile?.business?.segment || ''))
+              ? 'Farmácia é varejo, não clínica. Pergunte sobre fotos exatas por SKU e embalagem, apresentação, exigência de receita quando houver, preço/estoque confirmados e conferência pela equipe. Nunca dê orientação terapêutica nem invente registro profissional.'
+              : '',
+            storeAddress,
+            hasStorefrontPhoto,
+            productsText,
+            businessGoal,
+            campaignTheme,
+            categories: dossier.catalogSummary?.categories?.slice(0, 20).map((c) => `${c.name} (${c.count})`),
+            catalogSample: catalogQuestionSample.map((p) => ({
+              sku: String(p.sku || p.id || '').slice(0, 48),
+              name: stripDashesText(p.name || 'Item').slice(0, 80),
+              category: stripDashesText(p.category || 'Geral').slice(0, 48),
+              priceBRL: Number(p.priceCents || 0) > 0 ? formatBrlSimple(Math.round(Number(p.priceCents))) : 'Sob consulta',
+              variation: stripDashesText(p.variation || '').slice(0, 40),
+              description: stripDashesText(p.description || '').slice(0, 80),
+              hasProductPhoto: Boolean(p.imageUrl),
+            })),
+            catalogAnchorsForQuestions2And3: catalogQuestionSample.slice(0, 4).map((p) => String(p.name || '').slice(0, 80)),
+            userPrompt,
+          })}. Na pergunta 2, cite um item real de catalogAnchorsForQuestions2And3. Na pergunta 3, cite outro item real dessa lista e opções concretas da dúvida do comprador. Responda EXCLUSIVAMENTE o JSON BriefQuestionsJsonSchema com 5 perguntas e opções customizadas (máximo 3 opções por pergunta).`,
+          maxTokens: 4500,
+          temperature: 0.3,
+          timeoutMs: 90_000,
+          enableThinking: false,
+          });
+        questionDiagnostic.reusedResponse = Boolean(cachedResponse?.requestHash === requestHash && cachedResponse?.finishReason === 'stop');
+        questionDiagnostic.responseChars = String(glmStream.content || '').length;
+        questionDiagnostic.finishReason = String(glmStream.finishReason || '');
+        questionDiagnostic.responseHash = createHash('sha256').update(String(glmStream.content || '')).digest('hex');
+        await atomicWriteJson(path.join(directory, 'onboarding-questions-last-response.json'), {
+          at: questionDiagnostic.at, responseHash: questionDiagnostic.responseHash,
+          requestHash, finishReason: questionDiagnostic.finishReason, content: String(glmStream.content || '').slice(0, 40_000),
+        }).catch(() => null);
+        const parsed = parseOnboardingQuestionsResponse(glmStream.content);
+        glmData = parsed.data;
+        questionDiagnostic.parseMode = parsed.mode;
+        questionDiagnostic.parseError = parsed.error;
+        glmOk = Boolean(glmData && Array.isArray(glmData.questions));
+        if (glmData && !glmOk) questionDiagnostic.responseKeys = Object.keys(glmData).slice(0, 12);
+        if (!glmOk) questionDiagnostic.failureCode = glmStream.finishReason === 'length'
+          ? 'response_truncated' : glmData ? 'questions_array_missing' : 'invalid_json';
+      } catch (error) {
+        glmOk = false;
+        const httpStatus = /HTTP\s+(\d{3})/.exec(String(error?.message || ''))?.[1];
+        questionDiagnostic.failureCode ||= httpStatus
+          ? `provider_http_${httpStatus}`
+          : error?.name === 'TimeoutError' ? 'provider_timeout' : 'provider_request_failed';
+        questionDiagnostic.errorClass = error?.constructor?.name || 'Error';
+      }
+      if (glmOk && glmData) {
+        try {
+          parsedRes = parseOrRepairBriefQuestionsJson(glmData, { profile, campaignTheme, userPrompt, pageGoal });
+          if (parsedRes.usedFallback || parsedRes.data?.questions?.length !== 5) questionDiagnostic.failureCode = 'schema_or_question_count';
+        } catch (error) {
+          questionDiagnostic.failureCode = 'schema_validation';
+          questionDiagnostic.errorClass = error?.constructor?.name || 'Error';
+        }
+      }
+    } else {
+      questionDiagnostic.failureCode = 'provider_disabled_by_request';
     }
 
-    if (!parsedRes) {
-      if (strictGlm) {
-        throw new ApiError(
-          502,
-          'A inteligência CompanyGen não respondeu agora para gerar suas 5 perguntas personalizadas. Nenhum crédito foi cobrado — tente novamente.',
-        );
-      }
-      parsedRes = {
-        valid: true,
-        usedFallback: true,
-        data: generateContextualBriefQuestions({ profile, campaignTheme, userPrompt, pageGoal }),
-      };
+    if (!parsedRes || parsedRes.usedFallback || parsedRes.data?.questions?.length !== 5) {
+      questionDiagnostic.failureCode ||= 'five_questions_missing';
+      await atomicWriteJson(path.join(directory, 'onboarding-questions-last-attempt.json'), questionDiagnostic).catch(() => null);
+      console.error('[Onboarding questions]', JSON.stringify(questionDiagnostic));
+      throw new ApiError(
+        502,
+        `Não foi possível preparar cinco perguntas personalizadas (${questionDiagnostic.failureCode}). A tentativa foi registrada para diagnóstico.`,
+      );
     }
 
     const cleanedQuestions = sanitizeFormulaV9Document
@@ -1731,6 +1344,16 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
       return val;
     };
     const finalQuestionsJson = cleanTree(parsedRes.data);
+    const questionQuality = inspectPersonalizedBriefQuestions(finalQuestionsJson, activeProducts);
+    questionDiagnostic.catalogEvidence = questionQuality.catalogEvidence || [];
+    if (!questionQuality.ok) {
+      questionDiagnostic.failureCode = 'personalization_quality';
+      questionDiagnostic.qualityIssues = questionQuality.issues;
+      await atomicWriteJson(path.join(directory, 'onboarding-questions-last-attempt.json'), questionDiagnostic).catch(() => null);
+      console.error('[Onboarding questions]', JSON.stringify(questionDiagnostic));
+      throw new ApiError(502, `Perguntas reprovadas: ${questionQuality.issues.join(' ')}`);
+    }
+    await atomicWriteJson(path.join(directory, 'onboarding-questions-last-attempt.json'), { ...questionDiagnostic, status: 'accepted' }).catch(() => null);
 
     const productEvidenceArchetype = classifyBusinessArchetype({
       segment: dossier?.brand?.segment || '',
@@ -1738,11 +1361,12 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
       products: activeProducts,
     });
     const detectedNiche = stripDashesText(
-      productEvidenceArchetype.archetype !== 'varejo_geral'
-        ? productEvidenceArchetype.nicheLabel
-        : finalQuestionsJson?.detectedNiche || dossier?.brand?.segment || 'Comércio Autoral',
+      finalQuestionsJson?.detectedNiche ||
+        (productEvidenceArchetype.archetype !== 'varejo_geral'
+          ? productEvidenceArchetype.nicheLabel
+          : dossier?.brand?.segment || 'Negócio Local'),
     );
-    if (finalQuestionsJson && productEvidenceArchetype.archetype !== 'varejo_geral') {
+    if (finalQuestionsJson && !finalQuestionsJson.detectedNiche) {
       finalQuestionsJson.detectedNiche = detectedNiche;
     }
     const flagshipProductName = stripDashesText(
@@ -1750,32 +1374,40 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
     );
 
     const recommendedSectionsPreview = [
-      { id: 'hero', title: 'Capa Editorial de Abertura', role: `${detectedNiche} com chamada principal e CTA` },
-      { id: 'categories', title: 'Portais de Categorias', role: 'Navegação rápida por linha de produto/serviço' },
-      { id: 'catalog', title: 'Catálogo com Sacola Direta', role: `${activeProducts.length || 1} item(ns) com pedido no WhatsApp/Pix` },
-      ...(isConsultiveBrief
-        ? [{ id: 'schedule', title: 'Agenda Semanal Seg a Dom', role: 'Horários e reserva de atendimento' }]
-        : [{ id: 'bundles', title: 'Sugestão de Kits & Destaques', role: 'Combinações para elevar o pedido médio' }]),
-      { id: 'faq', title: 'Perguntas & Garantias', role: 'Entrega, retirada e formas de pagamento' },
+      { id: 'capa', title: 'Capa', role: `${detectedNiche} com ${topSkusPayload[0]?.name || 'destaque principal'} e pedido direto.` },
+      { id: 'vitrine', title: 'Vitrine', role: `${activeProducts.length || 1} item(ns) com grade organizada e combos.` },
+      { id: 'fechamento', title: 'Fechamento', role: 'Sacola somada em reais, chave Pix e envio no WhatsApp.' },
     ];
+
+    const topGroups = (dossier?.catalogSummary?.categories || [])
+      .slice(0, 3)
+      .map((c) => ({ name: stripDashesText(c.name || 'Geral'), count: Number(c.count || 0) }));
+    const topFiveProducts = activeProducts.slice(0, 5).map((p) => ({
+      sku: String(p.sku || p.id || ''),
+      name: stripDashesText(p.name || 'Item'),
+      category: stripDashesText(p.category || 'Geral'),
+      priceCents: Number(p.priceCents || 0),
+    }));
 
     const recommendedExtraPages = [
       {
         slug: 'ofertas-kits',
         title: isConsultiveBrief ? 'Planos & Pacotes' : 'Combos & Ofertas Especiais',
         description: isConsultiveBrief
-          ? 'Página para comparar pacotes mensais e sessões.'
-          : 'Página focada em combos e promoções de giro rápido.',
+          ? 'Comparativo direto de pacotes e sessões.'
+          : 'Kits promocionais de giro rápido no balcão e WhatsApp.',
         campaignTheme: 'evergreen',
         creditsCost: 3,
+        priceCents: 120,
         selected: false,
       },
       {
         slug: 'sobre-atendimento',
-        title: 'Sobre Nós & Localização',
-        description: 'História da marca, horários Seg a Dom, endereço e canais diretos.',
+        title: 'Sobre a Loja & Localização',
+        description: 'Endereço no mapa, foto da fachada e canais de retirada.',
         campaignTheme: isConsultiveBrief ? 'consultorio' : 'evergreen',
         creditsCost: 3,
+        priceCents: 120,
         selected: false,
       },
     ];
@@ -1793,6 +1425,8 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
         maxPriceCents,
         totalActiveSkus: activeProducts.length,
         missingPhotosCount,
+        topGroups,
+        topFiveProducts,
         recommendedLayoutArchetype: recommendedArchetype.id,
         recommendedAddons,
         recommendedSectionsPreview,
@@ -1816,6 +1450,7 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
       throw new ApiError(400, 'Conte brevemente o que sua loja vende para a IA organizar.');
     }
     const glm = await callGlm53Json({
+      stage: 'autofill',
       systemPrompt:
         'Você ajuda um lojista brasileiro a organizar os dados da loja em PT-BR. Priorize EXCLUSIVAMENTE o ramo real indicado em `catalogSample` e `segmentHint` — nunca invente produtos de outros nichos. Responda APENAS JSON válido com: {"segment":"...","description":"descrição comercial limpa de 1 a 2 frases","goalSuggestion":"objetivo comercial objetivo","products":[{"name":"...","category":"...","priceCents":9900,"description":"..."}]}. Máximo 6 produtos plausíveis caso não haja lista prévia. PROIBIDO usar duplo hífen ou travessão.',
       userPrompt: JSON.stringify({ storeName, segmentHint, catalogSample, rawNotes, goalText }),
@@ -1860,577 +1495,14 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
     return send(res, 200, { ok: true, ...recommendations });
   }
 
-  // 2. POST /api/store-molde/generate-full (10 cr base, 15 cr com pacote de artes)
+  // A geração completa legada foi retirada: somente build-package pode publicar a vitrine.
   if (pathname === '/api/store-molde/generate-full') {
-    if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
-    const body = await readJson(req, 2 * 1024 * 1024);
-    const { current } = await loadProfileState(user, directory);
-    const profile = body?.profile || current?.data || {};
-    let clientAborted = false;
-    const onClose = () => {
-      if (!res.writableEnded) clientAborted = true;
-    };
-    req.on?.('close', onClose);
-    try {
-      const result = await generateFullStorefrontMolde({
-        user,
-        root,
-        directory,
-        profile,
-        useGlm: body?.useGlm !== false,
-        generateImages: Boolean(body?.generateImages),
-        maxImages: Number.isFinite(Number(body?.maxImages)) ? Number(body.maxImages) : 5,
-        includeArtPack: Boolean(body?.includeArtPack),
-        layoutArchetype: String(body?.layoutArchetype || '').trim(),
-        selectedAddons: Array.isArray(body?.selectedAddons) ? body.selectedAddons : [],
-        chargeCredits: true,
-        clientJobId: String(body?.clientJobId || ''),
-        briefAnswers: body?.briefAnswers && typeof body.briefAnswers === 'object' ? body.briefAnswers : {},
-        questionsJson: body?.questionsJson && typeof body.questionsJson === 'object' ? body.questionsJson : null,
-        isAborted: () => clientAborted || res.destroyed || res.writableEnded,
-        readJsonFile,
-        atomicWriteJson,
-        loadProfileState,
-        saveProfileFn: saveProfileState,
-      });
-      if (result.aborted) {
-        return;
-      }
-      if (!result.ok && result.status === 402) {
-        return send(res, 402, result);
-      }
-      return send(res, 200, result);
-    } finally {
-      req.off?.('close', onClose);
-    }
+    throw new ApiError(410, 'A geração antiga foi encerrada. Use as cinco perguntas, entendimento do negócio e POST /api/pipeline/build-package.');
   }
 
-  // 3. POST /api/store-molde/create-page (3 cr base · 5 cr campanha · 8 cr c/ artes)
-  if (pathname === '/api/store-molde/create-page') {
-    if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
-    const body = await readJson(req, 2 * 1024 * 1024);
-
-    const { current } = await loadProfileState(user, directory);
-    const profile = body?.profile || current?.data || {};
-    const pageTitle = String(body?.title || 'Coleção Especial').trim().slice(0, 60);
-    const slug = slugifyTitle(body?.slug || pageTitle);
-    const campaignTheme = String(body?.campaignTheme || 'evergreen');
-    const includeArtPack = Boolean(body?.includeArtPack);
-    const briefAnswers = body?.briefAnswers && typeof body.briefAnswers === 'object' ? body.briefAnswers : {};
-    const pagePrompt = String(body?.prompt || `Subpágina ${pageTitle} para ${profile?.business?.name || 'a loja'}.`).trim();
-    const idempotencyKey = body?.idempotencyKey ? String(body.idempotencyKey).slice(0, 120) : undefined;
-
-    const actionKey = includeArtPack
-      ? 'create_subpage_with_art'
-      : campaignTheme !== 'evergreen'
-        ? 'create_subpage_campaign'
-        : 'create_subpage';
-    const subpageCost = CREDIT_ACTION_COSTS[actionKey] || CREDIT_ACTION_COSTS.create_subpage;
-
-    const currentBalance = await getCreditBalance({
-      user,
-      bearer: user?.bearer,
-      directory,
-      readJsonFile,
-    });
-    if (currentBalance < subpageCost) {
-      return send(res, 402, {
-        ok: false,
-        status: 402,
-        error: 'CREDITS_INSUFFICIENT',
-        message: `Saldo insuficiente (${currentBalance} cr disponíveis, necessário ${subpageCost} cr).`,
-        balance: currentBalance,
-        required: subpageCost,
-      });
-    }
-
-    let clientAborted = false;
-    const onClose = () => {
-      if (!res.writableEnded) clientAborted = true;
-    };
-    req.on?.('close', onClose);
-
-    try {
-      let heroSubtitle = pagePrompt.slice(0, 180);
-      let heroTitle = pageTitle;
-      let seoTitle = `${pageTitle} · ${profile?.business?.name || 'Loja'}`;
-      let seoDescription = pagePrompt.slice(0, 155);
-      let benefitsList = [
-        { icon: 'sparkles', title: 'Seleção Exclusiva', text: 'Itens escolhidos para esta campanha.' },
-        { icon: 'shield', title: 'Atendimento Direto', text: 'Tire dúvidas e finalize pelo WhatsApp.' },
-        { icon: 'truck', title: 'Entrega ou Retirada', text: 'Combinamos a melhor opção para você.' },
-      ];
-      if (body?.useGlm !== false) {
-        const glm = await callGlm53Json({
-          systemPrompt: 'Responda apenas JSON válido PT-BR para arquitetar subpágina completa de loja. PROIBIDO usar duplo hífen ou travessão no texto.',
-          userPrompt: `Loja: ${profile?.business?.name || 'Loja'}. Subpágina: "${pageTitle}". Pedido: "${pagePrompt}". JSON: {"heroTitle":"...","heroSubtitle":"...","seoTitle":"...","seoDescription":"...","benefits":[{"title":"...","text":"..."}]}`,
-          timeoutMs: 35000,
-        });
-        if (glm.ok && glm.data) {
-          if (glm.data.heroTitle) heroTitle = stripAiDashFlags(String(glm.data.heroTitle)).slice(0, 90);
-          if (glm.data.heroSubtitle) heroSubtitle = stripAiDashFlags(String(glm.data.heroSubtitle)).slice(0, 180);
-          if (glm.data.seoTitle) seoTitle = stripAiDashFlags(String(glm.data.seoTitle)).slice(0, 80);
-          if (glm.data.seoDescription) seoDescription = stripAiDashFlags(String(glm.data.seoDescription)).slice(0, 160);
-          if (Array.isArray(glm.data.benefits) && glm.data.benefits.length >= 2) {
-            benefitsList = glm.data.benefits.slice(0, 3).map((b) => ({
-              icon: 'sparkles',
-              title: stripAiDashFlags(String(b?.title || 'Destaque')).slice(0, 50),
-              text: stripAiDashFlags(String(b?.text || '')).slice(0, 120),
-            }));
-          }
-        }
-      }
-      if (clientAborted || res.destroyed || res.writableEnded) {
-        return;
-      }
-
-      const storeIdentityId =
-        profile?.brand?.storeIdentityId ||
-        computeStoreIdentityId({
-          slug: profile?.publishedStore?.slug || slug,
-          niche: profile?.business?.segment || '',
-          name: profile?.business?.name || '',
-        });
-      const combo = pickExperienceCombo(storeIdentityId);
-
-      const themePalette =
-        campaignTheme === 'natal'
-          ? { primary: '#0C1A13', accent: '#B3262E', neutral: '#F5F1E8', displayVoice: 'archivo' }
-          : campaignTheme === 'black_friday'
-            ? { primary: '#0B0A09', accent: '#FF5B14', neutral: '#EFE8DC', displayVoice: 'big_shoulders' }
-            : campaignTheme === 'consultorio'
-              ? { primary: '#1E3530', accent: '#C65D3B', neutral: '#F6F0E6', displayVoice: 'fraunces' }
-              : { primary: profile?.brand?.primaryColor || '#111827', accent: profile?.brand?.accentColor || '#0B4DB8', neutral: '#F8FAFC', displayVoice: 'archivo' };
-
-      const promoDeadline = String(briefAnswers?.q_promo_mechanic?.deadlineLabel || 'Oferta de Temporada');
-      const promoDiscount = Math.max(5, Math.min(60, Number(briefAnswers?.q_promo_mechanic?.discountPercent || (campaignTheme === 'black_friday' ? 30 : 20))));
-      const promiseSub = String(briefAnswers?.q_hero_promise || briefAnswers?.q_main_objection || heroSubtitle || pagePrompt).slice(0, 200);
-      const signals = extractSpreadsheetSignals({
-        products: Array.isArray(profile?.catalog?.products) ? profile.catalog.products : [],
-        business: profile?.business || {},
-      });
-      const wantsCentered =
-        body?.textAnchor === 'center' ||
-        briefAnswers?.q_layout_direction === 'centered_editorial' ||
-        signals?.recommendedAlignments?.defaultHeroAlignment === 'center';
-      const chosenTypoScale =
-        body?.typoScale ||
-        (wantsCentered ? 'editorial_xxl' : signals?.recommendedAlignments?.defaultTypoScale || 'refined_lg');
-
-      const atomicSectionsForTheme =
-        campaignTheme === 'natal'
-          ? [
-              {
-                tuple: [`sec_${slug}_hero`, 'campaign_christmas_hero', 'ESTADO_2'],
-                surface: 'ui:bg=#0C1A13 lum=0.06',
-                direction: { textAnchor: wantsCentered ? 'center' : 'left', typoScale: chosenTypoScale },
-                textSlots: [
-                  { micro: ['left_col', 'display', heroTitle.toUpperCase(), 'ui:sz=92 wt=900', 'icon:none'] },
-                  { micro: ['left_col', 'body', promiseSub, 'ui:sz=16 wt=400', 'icon:none'] },
-                ],
-                content: { ctaPrimaryLabel: 'APROVEITAR SELEÇÃO', couponCode: 'NATAL20', discountPercent: promoDiscount, deadlineLabel: promoDeadline },
-              },
-              {
-                tuple: [`sec_${slug}_checkpoints`, 'campaign_christmas_checkpoints', 'ESTADO_2'],
-                surface: 'ui:bg=#12261C lum=0.08',
-                textSlots: [{ micro: ['top_left', 'heading', 'SELEÇÃO EM ETAPAS', 'ui:sz=48 wt=900', 'icon:none'] }],
-                content: { accentHeading: 'DA TEMPORADA', goldHex: '#C9A24A' },
-              },
-            ]
-          : campaignTheme === 'black_friday'
-            ? [
-                {
-                  tuple: [`sec_${slug}_hero`, 'campaign_blackfriday_hero', 'ESTADO_2'],
-                  surface: 'ui:bg=#0B0A09 lum=0.04',
-                  direction: { textAnchor: wantsCentered ? 'center' : 'left', typoScale: 'poster_mega' },
-                  textSlots: [
-                    { micro: ['left_col', 'display', `${heroTitle.split(' ').slice(0, 2).join('|').toUpperCase()}`, 'ui:sz=130 wt=900', 'icon:none'] },
-                    { micro: ['left_col', 'body', promiseSub, 'ui:sz=16 wt=400', 'icon:none'] },
-                  ],
-                  content: { subheadline: promoDeadline.toUpperCase(), stampText: `-${promoDiscount}%`, stampSub: 'LOTE PROMOCIONAL' },
-                },
-                {
-                  tuple: [`sec_${slug}_drop`, 'campaign_blackfriday_drop', 'ESTADO_2'],
-                  surface: 'ui:bg=#0B0A09 lum=0.04',
-                  textSlots: [{ micro: ['top_left', 'heading', 'OS LOTES', 'ui:sz=92 wt=900', 'icon:none'] }],
-                  content: { stampLabel: `SAVE ${promoDiscount}%` },
-                },
-              ]
-            : campaignTheme === 'consultorio'
-              ? [
-                  {
-                    tuple: [`sec_${slug}_hero`, 'clinic_editorial_hero', 'ESTADO_2'],
-                    surface: 'ui:bg=#F6F0E6 lum=0.95',
-                    direction: { textAnchor: wantsCentered ? 'center' : 'left', typoScale: chosenTypoScale },
-                    textSlots: [
-                      { micro: ['left_col', 'display', heroTitle, 'ui:sz=54 wt=600', 'icon:none'] },
-                      { micro: ['left_col', 'body', promiseSub, 'ui:sz=16 wt=400', 'icon:none'] },
-                    ],
-                    content: { ctaPrimaryLabel: 'Agendar atendimento' },
-                  },
-                  {
-                    tuple: [`sec_${slug}_map`, 'clinic_symptom_map', 'ESTADO_2'],
-                    surface: 'ui:bg=#1E3530 lum=0.14',
-                    textSlots: [{ micro: ['top_left', 'heading', 'Qual é a sua necessidade? Toque para ver.', 'ui:sz=36 wt=600', 'icon:none'] }],
-                  },
-                  {
-                    tuple: [`sec_${slug}_tiers`, 'clinic_pricing_tiers', 'ESTADO_2'],
-                    surface: 'ui:bg=#FBF8F2 lum=0.97',
-                    textSlots: [{ micro: ['top_left', 'heading', 'Valores e condições transparentes.', 'ui:sz=36 wt=600', 'icon:none'] }],
-                  },
-                ]
-              : [
-                  {
-                    tuple: [`sec_${slug}_hero`, wantsCentered ? 'hero_centered' : 'hero_split', 'ESTADO_2'],
-                    surface: wantsCentered ? 'ui:bg=#FFFFFF lum=0.98' : 'ui:bg=anchor_dark lum=0.14',
-                    direction: { textAnchor: wantsCentered ? 'center' : 'left', typoScale: chosenTypoScale },
-                    textSlots: [
-                      { micro: [wantsCentered ? 'hero_center' : 'left_col', 'display', heroTitle, `ui:sz=${wantsCentered ? 76 : 56} wt=800`, 'icon:none'] },
-                      { micro: [wantsCentered ? 'hero_center' : 'left_col', 'body', promiseSub, 'ui:sz=16 wt=400', 'icon:none'] },
-                    ],
-                  },
-                  {
-                    tuple: [`sec_${slug}_cat`, 'catalog_full_grid', 'ESTADO_2'],
-                    surface: 'ui:bg=ground lum=0.98',
-                    textSlots: [{ micro: ['top_left', 'heading', pageTitle, 'ui:sz=30 wt=800', 'icon:none'] }],
-                  },
-                ];
-
-      const subAtomicBlueprint = {
-        engineSeed: { groundMode: 'warm_linen', displayVoice: themePalette.displayVoice, bodyVoice: 'manrope' },
-        brandTokens: {
-          archetype: campaignTheme,
-          paletteSource: 'campaign_subpage_builder',
-          colors: { primary: themePalette.primary, accent: themePalette.accent, neutral: themePalette.neutral },
-          fontPairing: themePalette.displayVoice,
-        },
-        imageRequests: [],
-        sections: [
-          ...atomicSectionsForTheme,
-          {
-            tuple: [`sec_${slug}_catalog`, 'catalog_full_grid', 'ESTADO_2'],
-            surface: 'ui:bg=ground lum=0.97',
-            textSlots: [{ micro: ['top_left', 'heading', `Seleção · ${pageTitle}`, 'ui:sz=30 wt=800', 'icon:none'] }],
-          },
-        ],
-      };
-
-      const newPage = {
-        id: `page_${slug}`,
-        slug,
-        filename: `pages/${slug}.html`,
-        title: pageTitle,
-        campaignTheme,
-        seoTitle,
-        seoDescription,
-        storeIdentityId,
-        experienceCombo: combo,
-        isHome: false,
-        atomicBlueprint: subAtomicBlueprint,
-        sections: [
-          {
-            id: `sec_hero_${slug}`,
-            type: 'HeroSection',
-            config: {
-              variant: 'split',
-              eyebrow: '',
-              title: heroTitle,
-              subtitle: promiseSub,
-              primaryCta: { label: 'Explorar catálogo', href: '#catalogo' },
-            },
-          },
-          {
-            id: `sec_diff_${slug}`,
-            type: 'DifferentialsStrip',
-            config: { items: benefitsList },
-          },
-          {
-            id: `sec_cat_${slug}`,
-            type: 'CatalogGrid',
-            config: {
-              title: pageTitle,
-              subtitle: 'Itens disponíveis nesta seleção.',
-              itemActionLabel: 'Adicionar à sacola',
-              emptyImageMode: 'neutral_gray',
-            },
-          },
-        ],
-      };
-
-      if (clientAborted || res.destroyed || res.writableEnded) {
-        return;
-      }
-
-      const debit = await debitCredits({
-        user,
-        bearer: user?.bearer,
-        directory,
-        action: actionKey,
-        amount: subpageCost,
-        idempotencyKey,
-        metadata: { pageFilename: `pages/${slug}.html`, pageTitle, campaignTheme, includeArtPack, phase: 'commit' },
-        readJsonFile,
-        atomicWriteJson,
-      });
-      if (!debit.ok) return send(res, 402, debit);
-
-      let nextIr;
-      try {
-        nextIr = await serializeMoldeMutation(directory, async () => {
-          const state = await readStorefrontMoldeState(directory);
-          const formulasIr = state.formulasIr || buildNeutralFallbackV9Document(profile);
-          const existingPages = Array.isArray(formulasIr.pages) ? formulasIr.pages.filter((p) => p.filename !== newPage.filename) : [];
-          const nextPages = [...existingPages, newPage];
-          const updatedIr = attachStoreSnapshotToDoc({ ...formulasIr, pages: nextPages, updatedAt: new Date().toISOString() }, profile);
-
-          await writeStorefrontMoldeToDisk({ directory, formulasIr: updatedIr, imageJobs: state.imageJobs });
-          await persistIrIntoProfile({
-            user,
-            directory,
-            formulasIr: updatedIr,
-            imageJobs: state.imageJobs,
-            loadProfileState,
-            saveProfileFn: saveProfileState,
-          }).catch(() => null);
-          return updatedIr;
-        });
-      } catch (persistErr) {
-        await refundCredits({
-          user,
-          directory,
-          action: actionKey,
-          amount: debit.debited || subpageCost,
-          metadata: { pageFilename: `pages/${slug}.html`, reason: persistErr instanceof Error ? persistErr.message : 'create_page_persist_failed', referenceId: debit?.entry?.id },
-          readJsonFile,
-          atomicWriteJson,
-        }).catch(() => {});
-        throw persistErr;
-      }
-
-      return send(res, 200, {
-        ok: true,
-        page: newPage,
-        formulasIr: nextIr,
-        debited: debit.debited,
-        balanceAfter: debit.balanceAfter,
-      });
-    } finally {
-      req.off?.('close', onClose);
-    }
-  }
-
-  // 3b. POST /api/store-molde/ensure-pack — Multi-IA paralelo para gerar várias telas extras em lote
-  if (pathname === '/api/store-molde/ensure-pack') {
-    if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
-    const body = await readJson(req, 2 * 1024 * 1024);
-    const requestedPages = Array.isArray(body?.pages) ? body.pages.slice(0, 6) : [];
-    if (requestedPages.length === 0) {
-      throw new ApiError(400, 'Selecione ao menos 1 tela extra para gerar.');
-    }
-
-    const { current } = await loadProfileState(user, directory);
-    const profile = body?.profile || current?.data || {};
-    const briefAnswers = body?.briefAnswers && typeof body.briefAnswers === 'object' ? body.briefAnswers : {};
-    const storeIdentityId =
-      profile?.brand?.storeIdentityId ||
-      computeStoreIdentityId({
-        slug: profile?.publishedStore?.slug || 'loja',
-        niche: profile?.business?.segment || '',
-        name: profile?.business?.name || '',
-      });
-    const combo = pickExperienceCombo(storeIdentityId);
-
-    const buildOnePageTask = async (spec) => {
-      const pageTitle = stripDashesText(String(spec?.title || 'Nova Tela').trim().slice(0, 60));
-      const slug = slugifyTitle(spec?.slug || pageTitle);
-      const campaignTheme = String(spec?.campaignTheme || 'evergreen');
-      const pagePrompt = stripDashesText(
-        String(spec?.description || spec?.prompt || `Subpágina ${pageTitle} para ${profile?.business?.name || 'a loja'}.`).trim(),
-      );
-
-      let heroTitle = pageTitle;
-      let heroSubtitle = pagePrompt.slice(0, 180);
-      let seoTitle = `${pageTitle} · ${profile?.business?.name || 'Loja'}`;
-      let seoDescription = pagePrompt.slice(0, 155);
-      let benefitsList = [
-        { icon: 'sparkles', title: 'Seleção Exclusiva', text: 'Itens escolhidos para esta página.' },
-        { icon: 'shield', title: 'Atendimento Direto', text: 'Fale com a loja no WhatsApp.' },
-        { icon: 'truck', title: 'Entrega ou Retirada', text: 'Escolha a forma ideal no checkout.' },
-      ];
-
-      if (body?.useGlm !== false) {
-        const ai = await callGlm53Json({
-          systemPrompt: 'Responda apenas JSON válido PT-BR para arquitetar subpágina de vitrine. PROIBIDO usar duplo hífen ou travessão.',
-          userPrompt: `Loja: ${profile?.business?.name || 'Loja'} (${profile?.business?.segment || 'Comércio'}). Tela extra: "${pageTitle}". Objetivo: "${pagePrompt}". JSON: {"heroTitle":"...","heroSubtitle":"...","seoTitle":"...","seoDescription":"...","benefits":[{"title":"...","text":"..."}]}`,
-          timeoutMs: 32000,
-        }).catch(() => ({ ok: false }));
-
-        if (ai.ok && ai.data) {
-          if (ai.data.heroTitle) heroTitle = stripDashesText(String(ai.data.heroTitle)).slice(0, 90);
-          if (ai.data.heroSubtitle) heroSubtitle = stripDashesText(String(ai.data.heroSubtitle)).slice(0, 180);
-          if (ai.data.seoTitle) seoTitle = stripDashesText(String(ai.data.seoTitle)).slice(0, 80);
-          if (ai.data.seoDescription) seoDescription = stripDashesText(String(ai.data.seoDescription)).slice(0, 160);
-          if (Array.isArray(ai.data.benefits) && ai.data.benefits.length >= 2) {
-            benefitsList = ai.data.benefits.slice(0, 3).map((b) => ({
-              icon: 'sparkles',
-              title: stripDashesText(String(b?.title || 'Destaque')).slice(0, 50),
-              text: stripDashesText(String(b?.text || '')).slice(0, 120),
-            }));
-          }
-        }
-      }
-
-      const cost = CREDIT_ACTION_COSTS.create_subpage || 3;
-      const newPage = {
-        id: `page_${slug}`,
-        slug,
-        filename: `pages/${slug}.html`,
-        title: pageTitle,
-        campaignTheme,
-        seoTitle,
-        seoDescription,
-        storeIdentityId,
-        experienceCombo: combo,
-        isHome: false,
-        atomicBlueprint: {
-          engineSeed: { groundMode: 'warm_linen', displayVoice: 'archivo', bodyVoice: 'manrope' },
-          brandTokens: {
-            archetype: campaignTheme,
-            paletteSource: 'ensure_pack_parallel',
-            colors: {
-              primary: profile?.brand?.primaryColor || '#111827',
-              accent: profile?.brand?.accentColor || '#2563EB',
-              neutral: '#F8FAFC',
-            },
-          },
-          imageRequests: [],
-          sections: [
-            {
-              tuple: [`sec_${slug}_hero`, 'hero_centered', 'ESTADO_2'],
-              surface: 'ui:bg=#FFFFFF lum=0.98',
-              direction: { textAnchor: 'center', typoScale: 'editorial_xxl' },
-              textSlots: [
-                { micro: ['hero_center', 'display', heroTitle, 'ui:sz=64 wt=800', 'icon:none'] },
-                { micro: ['hero_center', 'body', heroSubtitle, 'ui:sz=16 wt=400', 'icon:none'] },
-              ],
-            },
-            {
-              tuple: [`sec_${slug}_cat`, 'catalog_full_grid', 'ESTADO_2'],
-              surface: 'ui:bg=ground lum=0.98',
-              textSlots: [{ micro: ['top_left', 'heading', pageTitle, 'ui:sz=30 wt=800', 'icon:none'] }],
-            },
-          ],
-        },
-        sections: [
-          {
-            id: `sec_hero_${slug}`,
-            type: 'HeroSection',
-            config: {
-              variant: briefAnswers?.q_layout_direction === 'centered_editorial' ? 'centered' : 'split',
-              eyebrow: '',
-              title: heroTitle,
-              subtitle: heroSubtitle,
-              primaryCta: { label: 'Explorar seleção', href: '#catalogo' },
-            },
-          },
-          {
-            id: `sec_diff_${slug}`,
-            type: 'DifferentialsStrip',
-            config: { items: benefitsList },
-          },
-          {
-            id: `sec_cat_${slug}`,
-            type: 'CatalogGrid',
-            config: {
-              title: pageTitle,
-              subtitle: 'Itens disponíveis nesta página.',
-              itemActionLabel: 'Adicionar à sacola',
-              emptyImageMode: 'neutral_gray',
-            },
-          },
-        ],
-      };
-
-      return { page: newPage, cost };
-    };
-
-    // Limite de concorrência = 3 chamadas paralelas
-    const builtResults = [];
-    for (let i = 0; i < requestedPages.length; i += 3) {
-      const batch = requestedPages.slice(i, i + 3);
-      const settled = await Promise.allSettled(batch.map((item) => buildOnePageTask(item)));
-      for (const s of settled) {
-        if (s.status === 'fulfilled' && s.value?.page) {
-          builtResults.push(s.value);
-        }
-      }
-    }
-
-    if (builtResults.length === 0) {
-      throw new ApiError(502, 'Não foi possível gerar as telas extras agora (0 créditos cobrados).');
-    }
-
-    const totalCost = builtResults.reduce((acc, r) => acc + r.cost, 0);
-    const debit = await debitCredits({
-      user,
-      bearer: user?.bearer,
-      directory,
-      action: 'ensure_pack_pages',
-      amount: totalCost,
-      metadata: { slugs: builtResults.map((r) => r.page.slug) },
-      readJsonFile,
-      atomicWriteJson,
-    });
-    if (!debit.ok) return send(res, 402, debit);
-
-    let nextIr;
-    try {
-      nextIr = await serializeMoldeMutation(directory, async () => {
-        const state = await readStorefrontMoldeState(directory);
-        const formulasIr = state.formulasIr || buildNeutralFallbackV9Document(profile);
-        const builtSlugs = new Set(builtResults.map((r) => r.page.filename));
-        const keptPages = (Array.isArray(formulasIr.pages) ? formulasIr.pages : []).filter(
-          (p) => p && !builtSlugs.has(p.filename),
-        );
-        const updatedIr = attachStoreSnapshotToDoc(
-          {
-            ...formulasIr,
-            pages: [...keptPages, ...builtResults.map((r) => r.page)],
-            updatedAt: new Date().toISOString(),
-          },
-          profile,
-        );
-        await writeStorefrontMoldeToDisk({ directory, formulasIr: updatedIr, imageJobs: state.imageJobs });
-        await persistIrIntoProfile({
-          user,
-          directory,
-          formulasIr: updatedIr,
-          imageJobs: state.imageJobs,
-          loadProfileState,
-          saveProfileFn: saveProfileState,
-        }).catch(() => null);
-        return updatedIr;
-      });
-    } catch (persistErr) {
-      await refundCredits({
-        user,
-        directory,
-        action: 'ensure_pack_pages',
-        amount: debit.debited || totalCost,
-        metadata: { reason: persistErr instanceof Error ? persistErr.message : 'ensure_pack_persist_failed' },
-        readJsonFile,
-        atomicWriteJson,
-      }).catch(() => {});
-      throw persistErr;
-    }
-
-    return send(res, 200, {
-      ok: true,
-      pagesAdded: builtResults.map((r) => r.page),
-      formulasIr: nextIr,
-      debited: debit.debited,
-      balanceAfter: debit.balanceAfter,
-    });
+  // As páginas extras legadas não podem gerar HTML publicável.
+  if (pathname === '/api/store-molde/create-page' || pathname === '/api/store-molde/ensure-pack') {
+    throw new ApiError(410, 'A geração antiga de páginas foi encerrada. Use POST /api/pipeline/add-page.');
   }
 
   // 4. POST /api/store-molde/edit-block (-3 cr) — supports v9.0 sections[] and pageFilename
@@ -3378,40 +2450,10 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
         });
       }
 
-      // Troca cirúrgica de imagem (URL enviada/upload OU nova ilustração gerada via RunPod — Home e Subpáginas)
+      // Troca de imagem apenas com URL enviada ou upload confirmado.
       if (targetAction === 'change_image') {
         let nextImageUrl = sanitizeSafeAssetUrl(String(body?.imageUrl || '').trim(), '');
-        if (!nextImageUrl) {
-          const moldeSpec = compileImagePromptFromMolde({
-            role: String(body?.role || 'hero_stage'),
-            moldeId: body?.moldeId,
-            storeName: profile?.business?.name || 'Loja',
-            segment: profile?.business?.segment || 'Comércio Local',
-            subject: String(body?.imagePrompt || instruction || profile?.catalog?.products?.[0]?.name || ''),
-            surfaceHex: profile?.brand?.primaryColor || '#0F172A',
-            primaryHex: profile?.brand?.primaryColor || '#0F172A',
-            accentHex: profile?.brand?.accentColor || '#C65D3B',
-          });
-          const gen = await generateRunPodImage({
-            prompt: moldeSpec.prompt,
-            negativePrompt: moldeSpec.negativePrompt,
-            artDirectionBible: { visualStyle: 'stylized_editorial_illustration' },
-            width: moldeSpec.width || 1152,
-            height: moldeSpec.height || 768,
-          }).catch(() => ({ ok: false }));
-          if (gen?.buffer) {
-            const ext = gen.ext || 'webp';
-            const slotKey = `patch_${Date.now().toString(36)}`;
-            const relPath = `assets/generated/${slotKey}.${ext}`;
-            await atomicWriteBuffer(path.join(getStorefrontMoldeDir(directory), relPath), gen.buffer);
-            nextImageUrl = `/api/store-molde/${encodeURIComponent(user.id)}/${relPath}`;
-          } else if (gen?.ok && gen?.url) {
-            nextImageUrl = String(gen.url);
-          }
-        }
-        if (!nextImageUrl) {
-          throw new ApiError(400, 'Informe uma imagem ou habilite a geração via RunPod.');
-        }
+        if (!nextImageUrl) throw new ApiError(501, 'Geração de imagem por IA está indisponível. Envie uma imagem real para substituir esta mídia.');
 
         const { nextIr } = await serializeMoldeMutation(directory, async () => {
           const state = await readStorefrontMoldeState(directory);
@@ -3964,130 +3006,8 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
     }
   }
 
-  // 5. POST /api/store-molde/generate-image (-5 cr schnell, -10 cr hero_dev / edit)
   if (pathname === '/api/store-molde/generate-image') {
-    if (req.method !== 'POST') throw new ApiError(405, 'Método indisponível.');
-    const body = await readJson(req, 12 * 1024 * 1024);
-    const kind = body?.kind === 'hero_dev' ? 'hero_dev' : body?.kind === 'edit' ? 'edit' : 'schnell';
-    const actionName =
-      kind === 'hero_dev' ? 'generate_hero_dev' : kind === 'edit' ? 'edit_image_qwen' : 'generate_image_schnell';
-    const cost = Number(CREDIT_ACTION_COSTS[actionName] ?? (kind === 'schnell' ? 1.5 : 2.5));
-
-    const slotKey = resolveValidatedSlotKey(body?.slotId, 'custom', ApiError);
-    const sourceImageBase64 = String(body?.sourceImageBase64 || '');
-    if (sourceImageBase64 && sourceImageBase64.length > MAX_UPLOAD_BASE64_CHARS + 64) {
-      throw new ApiError(413, 'Imagem base excede o limite de 10 MB.');
-    }
-
-    const debit = await debitCredits({
-      user,
-      bearer: user?.bearer,
-      directory,
-      action: actionName,
-      amount: cost,
-      metadata: { slotKey, kind, phase: 'reserve' },
-      readJsonFile,
-      atomicWriteJson,
-    });
-    if (!debit.ok) return send(res, 402, debit);
-
-    try {
-      const prompt = body?.moldeId || body?.role
-        ? compileImagePromptFromMolde({
-            role: body?.role || 'hero_stage',
-            moldeId: body?.moldeId,
-            storeName: String(body?.storeName || 'Loja'),
-            segment: String(body?.segment || 'Comércio Local'),
-            subject: String(body?.prompt || ''),
-            surfaceHex: String(body?.surfaceHex || '#0F172A'),
-            accentHex: String(body?.accentHex || '#C65D3B'),
-          }).prompt
-        : String(body?.prompt || 'Stylized tactile editorial gouache illustration, clean composition, zero photorealism').trim();
-      const generated = await generateRunPodImage({
-        prompt,
-        kind,
-        width: Number(body?.width) || 1024,
-        height: Number(body?.height) || 768,
-        sourceImageBase64,
-        timeoutMs: 90000,
-      });
-
-      const ext = generated.ext || 'webp';
-      const fileName = `${slotKey}.${ext}`;
-      const relPath = `assets/generated/${fileName}`;
-      const moldeDir = getStorefrontMoldeDir(directory);
-      await atomicWriteBuffer(path.join(moldeDir, relPath), generated.buffer);
-      if (isCloudStorageEnabled()) {
-        void uploadStorefrontFileToStorage({
-          userId: user.id,
-          relativePath: relPath,
-          bytes: generated.buffer,
-        });
-      }
-      const assetUrl = `/api/store-molde/${encodeURIComponent(user.id)}/${relPath}`;
-      const targetSecId = String(body?.sectionId || body?.blockId || '');
-
-      const formulasIr = await serializeMoldeMutation(directory, async () => {
-        const state = await readStorefrontMoldeState(directory);
-        const { current } = await loadProfileState(user, directory);
-        const updatedIr = state.formulasIr || buildNeutralFallbackV9Document(current?.data || {});
-
-        if (targetSecId && Array.isArray(updatedIr.sections)) {
-          updatedIr.sections = updatedIr.sections.map((sec) =>
-            sec.id === targetSecId || sec.imageSlotId === slotKey
-              ? { ...sec, config: { ...(sec.config || {}), imageUrl: assetUrl } }
-              : sec,
-          );
-        }
-
-        const nextJobs = Array.isArray(state.imageJobs) ? [...state.imageJobs] : [];
-        nextJobs.push({
-          slotId: slotKey,
-          targetSectionId: targetSecId || slotKey,
-          role: 'section_illustration',
-          filename: fileName,
-          relativePath: relPath,
-          assetUrl,
-          kind,
-          promptEn: prompt,
-          status: 'completed',
-          modelUsed: generated.model,
-          createdAt: new Date().toISOString(),
-        });
-
-        await writeStorefrontMoldeToDisk({ directory, formulasIr: updatedIr, imageJobs: nextJobs });
-        await persistIrIntoProfile({
-          user,
-          directory,
-          formulasIr: updatedIr,
-          imageJobs: nextJobs,
-          loadProfileState,
-          saveProfileFn: saveProfileState,
-        }).catch(() => null);
-        return updatedIr;
-      });
-
-      return send(res, 200, {
-        ok: true,
-        assetUrl,
-        relativePath: relPath,
-        formulasIr,
-        debited: debit.debited,
-        balanceAfter: debit.balanceAfter,
-      });
-    } catch (err) {
-      await refundCredits({
-        user,
-        bearer: user?.bearer,
-        directory,
-        action: actionName,
-        amount: cost,
-        metadata: { slotKey, kind, reason: err instanceof Error ? err.message : 'generate_image_failed', referenceId: debit?.entry?.id },
-        readJsonFile,
-        atomicWriteJson,
-      }).catch(() => {});
-      throw err;
-    }
+    throw new ApiError(501, 'Geração de imagem por IA está indisponível. Envie uma foto pelo upload gratuito.');
   }
 
   // 6. POST /api/store-molde/upload-asset | /api/store-molde/media/upload (0 cr — grátis)
@@ -4117,11 +3037,11 @@ export async function handleStorefrontMoldeRoutes(req, res, ctx) {
     const moldeDir = getStorefrontMoldeDir(directory);
     await atomicWriteBuffer(path.join(moldeDir, relPath), buffer);
     if (isCloudStorageEnabled()) {
-      void uploadStorefrontFileToStorage({
+      await uploadStorefrontFileToStorage({
         userId: user.id,
         relativePath: relPath,
         bytes: buffer,
-      });
+      }).catch(() => false);
     }
     const assetUrl = `/api/store-molde/${encodeURIComponent(user.id)}/${relPath}`;
 

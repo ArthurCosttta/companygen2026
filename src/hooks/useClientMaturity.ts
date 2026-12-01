@@ -85,14 +85,12 @@ export function deriveClientMaturity(
   const activeProductsCount = activeProducts.length;
   const hasGeneratedStoreEvidence =
     Boolean(profile.onboarding?.storeGenerated) ||
-    Boolean(profile.publishedStore?.published) ||
-    Boolean(profile.storeLayout?.formulasIr);
+    Boolean(profile.publishedStore?.published);
   // Nunca derruba uma loja já criada/publicada de volta para o Onboarding se faltar apenas um campo secundário ou flag transiente
   const fichaOk =
     businessName.length >= 2 &&
-    (hasGeneratedStoreEvidence
-      ? activeProductsCount > 0 || Boolean(profile.onboarding?.fichaCompleted)
-      : Boolean(profile.onboarding?.fichaCompleted) && hasValidPhone);
+    hasGeneratedStoreEvidence &&
+    (activeProductsCount > 0 || Boolean(profile.onboarding?.fichaCompleted));
 
   const isCatalogEmpty = activeProductsCount === 0;
   const canPublishStore = fichaOk && !isCatalogEmpty && (hasValidPhone || hasGeneratedStoreEvidence);

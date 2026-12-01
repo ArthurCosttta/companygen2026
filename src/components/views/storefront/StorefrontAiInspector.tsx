@@ -3,435 +3,38 @@ import { AnimatePresence, LazyMotion, domAnimation, m } from 'motion/react';
 import {
   ArrowDown,
   ArrowUp,
-  ArrowUUpLeft,
   Check,
   Crosshair,
-  EyeSlash,
+  EyeOff,
   Image as ImageIcon,
-  PencilSimple,
+  LayoutGrid,
+  Pencil,
   SlidersHorizontal,
-  Sparkle,
-  SquaresFour,
-  Trash,
-  UploadSimple,
+  Sparkles,
+  Trash2,
+  Undo2,
+  Upload,
   X,
-} from '@phosphor-icons/react';
+} from 'lucide-react';
 import type { BusinessProfile } from '@/schemas/profile.schema';
 import type { FormulaV9Document } from '@/schemas/formula-v9.schema';
 import { authenticatedFetch } from '@/services/supabase-client';
 import { useToast } from '@/components/ui';
 import { CAMPAIGN_COMPONENTS_CATALOG } from './CampaignBlocksCatalog';
 import type { NodeStyleOverride, NodeStylesConfig } from './AtomicSectionRenderers';
-
-interface RectBox {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
-}
-
-interface AncestorChainItem {
-  id: string;
-  nodePath?: string;
-  label: string;
-  editableProps: string[];
-  currentImageUrl?: string;
-  currentText?: string;
-  rect: RectBox;
-}
-
-interface TargetRect extends RectBox {
-  id: string;
-  nodePath?: string;
-  label: string;
-  ancestorChain: AncestorChainItem[];
-  editableProps: string[];
-  currentImageUrl?: string;
-  currentText?: string;
-}
-
-type InspectorTab = 'text' | 'image' | 'direction' | 'component';
-
-interface PropPatchPayload {
-  nodePath?: string;
-  inlineText?: string;
-  style?: NodeStyleOverride;
-  hideNodePath?: string;
-  unhideAll?: boolean;
-  surfacePreset?: 'light' | 'cream' | 'dark';
-  moveDirection?: 'up' | 'down';
-  groupDisplayMode?: 'only_selected' | 'prioritize';
-  selectedSkuIds?: string[];
-}
-
-const ROLE_LABELS_PT: Record<string, string> = {
-  hero_stage: 'Capa em Tela Cheia',
-  hero_split: 'Capa Editorial Split',
-  hero_centered: 'Capa Centralizada',
-  kinetic_ribbon: 'Faixa Animada (Provas)',
-  bento_spotlight: 'Destaques Bento',
-  split_story: 'História & Diferenciais',
-  dark_glass_vault: 'Cofre Exclusivo Escuro',
-  sticky_lookbook: 'Lookbook Editorial',
-  coupled_media_grid: 'Portais de Categorias',
-  split_curtain_portals: 'Portais de Categorias',
-  embedded_banner: 'Banner & Ticket Cupom',
-  scratch_reward: 'Ticket Cupom Interativo',
-  open_columns_strip: 'Colunas de Confiança',
-  catalog_full_grid: 'Grade do Catálogo',
-  anchor_footer: 'Rodapé da Loja',
-  campaign_christmas_hero: 'Hero Natal + Cupom',
-  campaign_christmas_checkpoints: 'Trilha Checkpoints',
-  campaign_blackfriday_hero: 'Hero Black Friday',
-  campaign_blackfriday_drop: 'Drop Black Friday',
-  campaign_blackfriday_terms: 'Regras do Lote',
-  clinic_editorial_hero: 'Hero Consultório',
-  clinic_symptom_map: 'Mapa Interativo',
-  clinic_specialists_deck: 'Equipe de Especialistas',
-  clinic_pricing_tiers: 'Planos Numerados',
-  clinic_case_scoreboard: 'Placar Antes e Depois',
-  interactive_image_text_stage: 'Palco Imagem + Texto',
-  bundle_builder_calculator: 'Montador de Combo',
-  calendar_delivery_slots: 'Agenda / Entregas',
-  HeroSection: 'Capa da Loja',
-  DifferentialsStrip: 'Faixa de Diferenciais',
-  EditorialMediaSplit: 'História & Mídia',
-  StepsTimeline: 'Etapas / Linha do Tempo',
-  HighlightsGrid: 'Grade de Destaques',
-  CatalogGrid: 'Catálogo Completo',
-  InteractiveExperience: 'Simulador / Experiência',
-  TestimonialsCarousel: 'Depoimentos',
-  FaqAccordion: 'Perguntas Frequentes',
-  ContextualFaq: 'Perguntas Frequentes',
-  ComplementaryBundles: 'Kits Complementares',
-  ClosingScheduleSplit: 'Horários & Atendimento',
-  RichFooter: 'Rodapé',
-};
-
-const SECTION_DEFAULT_PROPS = ['bgColor', 'textAlign', 'columns', 'sectionMove', 'sectionDelete'];
-
-function extractRect(el: HTMLElement): RectBox {
-  const r = el.getBoundingClientRect();
-  return { top: r.top, left: r.left, width: r.width, height: r.height };
-}
-
-function extractReadableText(el: HTMLElement): string {
-  if (el.tagName === 'IMG' || el.querySelector(':scope > img')) {
-    return '';
-  }
-  const raw = (el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
-  return raw.slice(0, 220);
-}
-
-function parseEditProps(raw: string | null): string[] {
-  if (!raw) return ['text', 'fontSize', 'textColor'];
-  return raw
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
-function findInspectableTarget(
-  startNode: Element | null,
-  rootEl: HTMLElement | null,
-): TargetRect | null {
-  if (!startNode || !rootEl) return null;
-  if (startNode.closest('[data-ai-inspector-hud="true"]')) return null;
-
-  const nodeElements: Array<{
-    el: HTMLElement;
-    nodePath: string;
-    label: string;
-    editableProps: string[];
-    currentImageUrl?: string;
-    currentText?: string;
-  }> = [];
-
-  let sectionEl: HTMLElement | null = null;
-  let sectionId = '';
-  let sectionLabel = '';
-
-  let cur: Element | null = startNode;
-  while (cur && cur !== rootEl) {
-    if (cur instanceof HTMLElement) {
-      const atomicTestId = cur.getAttribute('data-testid') || '';
-      const atomicRole = cur.getAttribute('data-atomic-role') || '';
-      if (atomicTestId.startsWith('atomic-sec-')) {
-        sectionEl = cur;
-        sectionId = atomicTestId.replace(/^atomic-sec-/, '');
-        sectionLabel = ROLE_LABELS_PT[atomicRole] || atomicRole || sectionId;
-        break;
-      }
-      const inspectId = cur.getAttribute('data-inspect-section');
-      if (inspectId) {
-        const rawType = cur.getAttribute('data-inspect-type') || inspectId;
-        if (rawType === 'HeaderNav') {
-          cur = cur.parentElement;
-          continue;
-        }
-        sectionEl = cur;
-        sectionId = inspectId;
-        sectionLabel = ROLE_LABELS_PT[rawType] || rawType;
-        break;
-      }
-
-      const nodePath = cur.getAttribute('data-node-path');
-      if (nodePath) {
-        const nodeLabel = cur.getAttribute('data-node-label') || nodePath;
-        const editProps = parseEditProps(cur.getAttribute('data-edit-props'));
-        const imgEl = cur.tagName === 'IMG' ? (cur as HTMLImageElement) : cur.querySelector('img');
-        const imgUrl = imgEl?.getAttribute('src') || undefined;
-        nodeElements.push({
-          el: cur,
-          nodePath,
-          label: nodeLabel,
-          editableProps: editProps,
-          currentImageUrl: imgUrl,
-          currentText: extractReadableText(cur),
-        });
-      }
-    }
-    cur = cur.parentElement;
-  }
-
-  if (!sectionEl || !sectionId) return null;
-
-  const sectionFirstImg = sectionEl.querySelector('img')?.getAttribute('src') || undefined;
-  const sectionItem: AncestorChainItem = {
-    id: sectionId,
-    label: sectionLabel,
-    editableProps: SECTION_DEFAULT_PROPS,
-    currentImageUrl: sectionFirstImg,
-    rect: extractRect(sectionEl),
-  };
-
-  // nodeElements was collected deepest -> outermost; reverse so chain goes Section -> Card -> Element
-  const orderedNodes = [...nodeElements].reverse().map((n) => ({
-    id: sectionId,
-    nodePath: n.nodePath,
-    label: n.label,
-    editableProps: n.editableProps,
-    currentImageUrl: n.currentImageUrl ?? sectionFirstImg,
-    currentText: n.currentText,
-    rect: extractRect(n.el),
-  }));
-
-  const ancestorChain: AncestorChainItem[] = [sectionItem, ...orderedNodes];
-  const deepest = ancestorChain[ancestorChain.length - 1];
-
-  return {
-    id: sectionId,
-    nodePath: deepest.nodePath,
-    label: deepest.label,
-    ancestorChain,
-    editableProps: deepest.editableProps,
-    currentImageUrl: deepest.currentImageUrl,
-    currentText: deepest.currentText,
-    ...deepest.rect,
-  };
-}
-
-function deepCloneDoc(doc: FormulaV9Document): FormulaV9Document {
-  return JSON.parse(JSON.stringify(doc)) as FormulaV9Document;
-}
-
-function syncSubpageIntoPages(
-  doc: FormulaV9Document,
-  pageFilename?: string,
-): FormulaV9Document {
-  if (!pageFilename || !Array.isArray(doc.pages)) return doc;
-  return {
-    ...doc,
-    pages: doc.pages.map((pg) =>
-      pg.filename === pageFilename
-        ? {
-            ...pg,
-            sections: doc.sections,
-            ...(doc.atomicBlueprint ? { atomicBlueprint: doc.atomicBlueprint } : {}),
-          }
-        : pg,
-    ),
-  };
-}
-
-function applyNodeStyleMerge(
-  prevStyles: NodeStylesConfig | undefined,
-  nodePath: string,
-  stylePatch?: NodeStyleOverride,
-  hideNodePath?: string,
-  unhideAll?: boolean,
-): NodeStylesConfig {
-  const next: NodeStylesConfig = prevStyles ? { ...prevStyles } : {};
-  const prevNodes = (next.nodes && typeof next.nodes === 'object' ? { ...next.nodes } : {}) as Record<
-    string,
-    NodeStyleOverride
-  >;
-
-  if (stylePatch && Object.keys(stylePatch).length > 0) {
-    const existing = prevNodes[nodePath] || {};
-    prevNodes[nodePath] = { ...existing, ...stylePatch };
-    next.nodes = prevNodes;
-  }
-
-  let hiddenList = Array.isArray(next.hiddenNodes) ? [...next.hiddenNodes] : [];
-  if (unhideAll) {
-    hiddenList = [];
-  } else if (hideNodePath && !hiddenList.includes(hideNodePath)) {
-    hiddenList.push(hideNodePath);
-  }
-  next.hiddenNodes = hiddenList;
-  return next;
-}
-
-function applyInlineTextToClassicConfig(
-  cfg: Record<string, any>,
-  nodePath: string | undefined,
-  text: string,
-): Record<string, any> {
-  const next = { ...cfg };
-  if (!nodePath || nodePath === 'hero.title' || nodePath === 'catalog.title' || nodePath === 'highlights.title' || nodePath === 'editorial.title' || nodePath === 'schedule.title') {
-    next.title = text;
-    return next;
-  }
-  if (nodePath === 'hero.subtitle' || nodePath === 'catalog.subtitle' || nodePath === 'highlights.subtitle' || nodePath === 'schedule.subtitle') {
-    next.subtitle = text;
-    return next;
-  }
-  if (nodePath === 'editorial.body') {
-    next.body = text;
-    return next;
-  }
-  if (nodePath === 'footer.tagline') {
-    next.tagline = text;
-    return next;
-  }
-  if (nodePath === 'schedule.eyebrow') {
-    next.eyebrow = text;
-    return next;
-  }
-  if (nodePath === 'schedule.whatsappHeading') {
-    next.whatsappHeading = text;
-    return next;
-  }
-  if (nodePath === 'schedule.cta') {
-    next.ctaLabel = text;
-    return next;
-  }
-  if (nodePath === 'hero.cta') {
-    next.primaryCta = { ...(next.primaryCta || { href: '#catalogo' }), label: text };
-    return next;
-  }
-  if (nodePath === 'hero.secondaryCta') {
-    next.secondaryCta = { ...(next.secondaryCta || { action: 'whatsapp.send_summary' }), label: text };
-    return next;
-  }
-  if (nodePath.startsWith('schedule.slot.') && Array.isArray(next.slots)) {
-    const idx = Number(nodePath.split('.').pop());
-    if (!Number.isNaN(idx) && idx >= 0 && idx < next.slots.length) {
-      next.slots = next.slots.map((s: string, i: number) => (i === idx ? text : s));
-    }
-    return next;
-  }
-  if (nodePath.startsWith('differentials.item.') && Array.isArray(next.items)) {
-    const parts = nodePath.split('.');
-    const idx = Number(parts[2]);
-    const field = parts[3];
-    if (!Number.isNaN(idx) && next.items[idx]) {
-      next.items = next.items.map((it: any, i: number) =>
-        i === idx ? { ...it, [field === 'text' ? 'text' : 'title']: text } : it,
-      );
-    }
-    return next;
-  }
-  if (nodePath.startsWith('highlights.card.') && Array.isArray(next.cards)) {
-    const parts = nodePath.split('.');
-    const idx = Number(parts[2]);
-    const field = parts[3];
-    if (!Number.isNaN(idx) && next.cards[idx]) {
-      next.cards = next.cards.map((c: any, i: number) =>
-        i === idx
-          ? {
-              ...c,
-              [field === 'cta' ? 'ctaLabel' : field === 'description' ? 'description' : 'title']: text,
-            }
-          : c,
-      );
-    }
-    return next;
-  }
-  if (nodePath.startsWith('catalog.card.') && nodePath.endsWith('.cta')) {
-    next.itemActionLabel = text;
-    return next;
-  }
-  return next;
-}
-
-function applyInlineTextToAtomicSection(
-  sec: Record<string, any>,
-  nodePath: string | undefined,
-  text: string,
-): Record<string, any> {
-  const next = { ...sec };
-  const slots = Array.isArray(next.textSlots) ? [...next.textSlots] : [];
-
-  if (nodePath === 'hero.cta' || nodePath === 'section.cta') {
-    next.content = { ...(next.content || {}), ctaPrimaryLabel: text.slice(0, 48) };
-    return next;
-  }
-
-  if (nodePath?.startsWith('differentials.item.')) {
-    const idx = Number(nodePath.split('.').pop());
-    if (!Number.isNaN(idx) && slots[idx]?.micro) {
-      const m = [...slots[idx].micro];
-      m[2] = text;
-      slots[idx] = { ...slots[idx], micro: m };
-      next.textSlots = slots;
-    }
-    return next;
-  }
-
-  const isSubTarget =
-    nodePath === 'hero.subtitle' ||
-    nodePath === 'section.subtitle' ||
-    nodePath === 'catalog.subtitle' ||
-    nodePath === 'highlights.subtitle' ||
-    nodePath === 'editorial.body';
-
-  if (nodePath === 'editorial.body' && Array.isArray(next.content?.storyParagraphs)) {
-    next.content = {
-      ...(next.content || {}),
-      storyParagraphs: [text, ...next.content.storyParagraphs.slice(1)],
-    };
-  }
-
-  let updated = false;
-  next.textSlots = slots.map((slot) => {
-    const m = Array.isArray(slot?.micro) ? [...slot.micro] : null;
-    if (!m) return slot;
-    if (!isSubTarget && (m[1] === 'display' || m[1] === 'heading')) {
-      m[2] = text.slice(0, 140);
-      updated = true;
-    } else if (isSubTarget && (m[1] === 'body' || m[1] === 'caption')) {
-      m[2] = text.slice(0, 240);
-      updated = true;
-    }
-    return { ...slot, micro: m };
-  });
-
-  if (!updated && !isSubTarget) {
-    next.textSlots = [
-      { micro: ['top_left', 'heading', text.slice(0, 140), 'ui:sz=32 wt=800', 'icon:none'], mediaPick: 'none' },
-      ...next.textSlots,
-    ];
-  }
-  return next;
-}
-
-const SURFACE_PRESETS = [
-  { id: 'light' as const, label: 'Claro', bgHex: '#FFFFFF', inkHex: '#0F172A', mutedHex: '#475569', isDark: false },
-  { id: 'cream' as const, label: 'Creme', bgHex: '#FBF6EE', inkHex: '#0F172A', mutedHex: '#475569', isDark: false },
-  { id: 'dark' as const, label: 'Escuro', bgHex: '#18181B', inkHex: '#F8FAFC', mutedHex: '#CBD5E1', isDark: true },
-];
+import {
+  type InspectorTab,
+  type PropPatchPayload,
+  ROLE_LABELS_PT,
+  SURFACE_PRESETS,
+  type TargetRect,
+  applyInlineTextToAtomicSection,
+  applyInlineTextToClassicConfig,
+  applyNodeStyleMerge,
+  deepCloneDoc,
+  findInspectableTarget,
+  syncSubpageIntoPages,
+} from './inspector-dom-helpers';
 
 export interface StorefrontAiInspectorProps {
   menuOpen: boolean;
@@ -1060,7 +663,7 @@ export function StorefrontAiInspector({
         throw new Error(String(data?.error || data?.message || 'Não foi possível aplicar a edição agora.'));
       }
       if (isAiImageGen && !data?.imageUrl && !data?.formulasIr && !data?.formulaIr) {
-        throw new Error('O motor de imagem não retornou uma URL válida. Seus créditos não foram cobrados.');
+        throw new Error('Não foi possível gerar a imagem agora. Nenhum crédito foi cobrado.');
       }
 
       let nextDoc = (data?.formulasIr || data?.formulaIr) as FormulaV9Document | undefined;
@@ -1290,7 +893,7 @@ export function StorefrontAiInspector({
                   title="Desfazer última alteração (0 cr · Grátis)"
                   className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-45"
                 >
-                  <ArrowUUpLeft className="size-3.5 shrink-0" />
+                  <Undo2 className="size-3.5 shrink-0" />
                   <span>Desfazer</span>
                   <span className="rounded bg-emerald-500/15 px-1 py-0.5 text-[9px] font-bold text-emerald-700 dark:text-emerald-300">0 cr</span>
                 </button>
@@ -1300,7 +903,7 @@ export function StorefrontAiInspector({
                   aria-label="Fechar painel de IA"
                   className="flex size-8 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-900"
                 >
-                  <X className="size-4" weight="regular" />
+                  <X className="size-4" />
                 </button>
               </div>
             </div>
@@ -1319,7 +922,7 @@ export function StorefrontAiInspector({
                     : 'border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100'
                 }`}
               >
-                <Crosshair className="size-4" weight="regular" aria-hidden="true" />
+                <Crosshair className="size-4" aria-hidden="true" />
                 <span>{inspectActive ? 'Clique no elemento da página' : 'Inspecionar elemento na tela'}</span>
               </button>
 
@@ -1398,8 +1001,8 @@ export function StorefrontAiInspector({
                             }
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
                           >
-                            <EyeSlash className="size-3" />
-                            <span>Ocultar · 0 cr</span>
+                            <EyeOff className="size-3" />
+                            <span>Ocultar</span>
                           </button>
                         ) : null}
                         <button
@@ -1409,8 +1012,8 @@ export function StorefrontAiInspector({
                           onClick={() => void dispatchAction('delete', { costCredits: 0 })}
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100"
                         >
-                          <Trash className="size-3" weight="regular" />
-                          <span>Excluir · 0 cr</span>
+                          <Trash2 className="size-3" />
+                          <span>Excluir</span>
                         </button>
                       </div>
                     </div>
@@ -1419,10 +1022,10 @@ export function StorefrontAiInspector({
                   {/* Abas */}
                   <div className="grid grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-white p-1">
                     {[
-                      { id: 'text' as const, label: 'Texto', icon: PencilSimple },
+                      { id: 'text' as const, label: 'Texto', icon: Pencil },
                       { id: 'image' as const, label: 'Imagem', icon: ImageIcon },
                       { id: 'direction' as const, label: 'Estilo', icon: SlidersHorizontal },
-                      { id: 'component' as const, label: 'Bloco', icon: SquaresFour },
+                      { id: 'component' as const, label: 'Bloco', icon: LayoutGrid },
                     ].map((t) => {
                       const Icon = t.icon;
                       const active = activeTab === t.id;
@@ -1436,7 +1039,7 @@ export function StorefrontAiInspector({
                             active ? 'bg-slate-950 text-white' : 'text-slate-600 hover:text-slate-950'
                           }`}
                         >
-                          <Icon className="size-3.5" weight="regular" />
+                          <Icon className="size-3.5" />
                           <span>{t.label}</span>
                         </button>
                       );
@@ -1475,8 +1078,8 @@ export function StorefrontAiInspector({
                             }
                             className="inline-flex min-h-[34px] w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-[11px] font-bold text-white hover:bg-emerald-800 disabled:opacity-50"
                           >
-                            <Check className="size-3.5" weight="bold" />
-                            <span>Salvar texto direto · 0 cr · Grátis</span>
+                            <Check className="size-3.5" />
+                            <span>Salvar texto</span>
                           </button>
                         </div>
                       ) : null}
@@ -1665,7 +1268,7 @@ export function StorefrontAiInspector({
                             onClick={() => void dispatchAction('patch', { costCredits: aiTextCost })}
                             className="inline-flex min-h-[40px] w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                           >
-                            <Sparkle className="size-3.5" weight="fill" />
+                            <Sparkles className="size-3.5" />
                             <span>{submitting ? 'Aplicando...' : `Aplicar com IA · ${aiTextCost} cr`}</span>
                           </button>
                         </div>
@@ -1701,8 +1304,8 @@ export function StorefrontAiInspector({
                           onClick={() => fileInputRef.current?.click()}
                           className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
                         >
-                          <UploadSimple className="size-3.5" weight="regular" />
-                          <span>Enviar foto do computador · 0 cr · Grátis</span>
+                          <Upload className="size-3.5" />
+                          <span>Enviar foto do computador</span>
                         </button>
                         <input
                           type="url"
@@ -1724,8 +1327,8 @@ export function StorefrontAiInspector({
                             }
                             className="inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
                           >
-                            <Check className="size-3.5" weight="bold" />
-                            <span>Aplicar imagem · 0 cr · Grátis</span>
+                            <Check className="size-3.5" />
+                            <span>Aplicar imagem</span>
                           </button>
                         ) : null}
                       </div>
@@ -1763,7 +1366,7 @@ export function StorefrontAiInspector({
                           }
                           className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
                         >
-                          <Sparkle className="size-3.5" weight="fill" />
+                          <Sparkles className="size-3.5" />
                           <span>
                             {submitting
                               ? 'Aplicando...'
@@ -1782,7 +1385,7 @@ export function StorefrontAiInspector({
                         <span className="text-[10px] font-bold text-emerald-900">
                           Propriedades visuais diretas
                         </span>
-                        <span className="text-[10px] font-bold text-emerald-700">0 cr · Grátis</span>
+                        <span className="text-[10px] font-bold text-emerald-700">Grátis</span>
                       </div>
 
                       {/* Tamanho da fonte P / M / G / GG */}
@@ -1940,20 +1543,20 @@ export function StorefrontAiInspector({
                           className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-semibold text-slate-700 hover:border-slate-950"
                         >
                           <ArrowUp className="size-3.5" />
-                          <span>Mover ↑ · 0 cr</span>
+                          <span>Mover ↑</span>
                         </button>
                         <button
                           type="button"
                           onClick={() =>
                             void dispatchPropPatch(
                               { moveDirection: 'down' },
-                              'Seção movida para baixo (0 cr · Grátis)!',
+                              'Seção movida para baixo!',
                             )
                           }
                           className="inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white py-1.5 text-[11px] font-semibold text-slate-700 hover:border-slate-950"
                         >
                           <ArrowDown className="size-3.5" />
-                          <span>Mover ↓ · 0 cr</span>
+                          <span>Mover ↓</span>
                         </button>
                       </div>
 
@@ -2076,7 +1679,7 @@ export function StorefrontAiInspector({
                           }}
                           className="inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-slate-950 px-4 text-xs font-semibold text-white hover:bg-slate-800"
                         >
-                          <span>Fixar ponto na imagem · 0 cr · Grátis</span>
+                          <span>Fixar ponto na imagem</span>
                         </button>
                       </div>
                     </div>

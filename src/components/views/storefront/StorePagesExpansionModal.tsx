@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, LazyMotion, domAnimation, m } from 'motion/react';
-import { ArrowLeft, ArrowRight, Check, X } from '@phosphor-icons/react';
+import { ArrowLeft, ArrowRight, Check, X } from 'lucide-react';
 import type { BusinessProfile } from '@/schemas/profile.schema';
 import { authenticatedFetch } from '@/services/supabase-client';
 import { useToast } from '@/components/ui';
+import { AsymptoticProgressBar } from '@/components/ui/AsymptoticProgressBar';
 import {
   buildRecommendedPagesForProfile,
   type RecommendedPageOption,
@@ -119,7 +120,7 @@ export function StorePagesExpansionModal({
     setCreating(true);
     setLowBalanceMsg('');
     try {
-      const res = await authenticatedFetch('/api/store-molde/create-page', {
+      const res = await authenticatedFetch('/api/pipeline/add-page', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -150,11 +151,12 @@ export function StorePagesExpansionModal({
         throw new Error(String(data?.error || 'Não foi possível criar esta tela agora.'));
       }
       setQuestionsModalOpen(false);
+      window.dispatchEvent(new CustomEvent('companygen:cg1-state-refresh'));
       showToast({
         type: 'success',
-        message: `Página "${customTitle}" pronta (-${data.debited ?? totalCost} cr).`,
+        message: `Página "${customTitle}" criada e publicada na sua loja.`,
       });
-      onPageCreated(data.formulasIr, data.page?.slug || selectedPage.slug);
+      onPageCreated(null, data.page?.slug || selectedPage.slug);
       onClose();
     } catch (err) {
       showToast({
@@ -207,7 +209,7 @@ export function StorePagesExpansionModal({
                     aria-label="Fechar"
                     className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-900"
                   >
-                    <X className="size-4" weight="regular" />
+                    <X className="size-4" />
                   </button>
                 </div>
               </div>
@@ -229,6 +231,35 @@ export function StorePagesExpansionModal({
                       </button>
                     ) : null}
                   </div>
+                ) : null}
+
+                {analyzing || creating ? (
+                  <AsymptoticProgressBar
+                    compact
+                    active={analyzing || creating}
+                    initialPct={12}
+                    capPct={80}
+                    label={
+                      creating
+                        ? `Gerando tela "${customTitle.trim() || selectedPage.title}"`
+                        : 'Preparando estrutura da nova tela'
+                    }
+                    messages={
+                      creating
+                        ? [
+                            'Estruturando cabeçalho, benefícios e grade da tela...',
+                            'Conectando produtos reais e botões do WhatsApp...',
+                            'Finalizando página para exibição na vitrine...',
+                          ]
+                        : [
+                            'Lendo catálogo e contexto da loja...',
+                            'Organizando perguntas personalizadas da nova tela...',
+                          ]
+                    }
+                    containerTestId="expansion-generating-loader"
+                    barTestId="expansion-progress-bar"
+                    pctTestId="expansion-progress-pct"
+                  />
                 ) : null}
 
                 {step === 'pick' ? (
@@ -260,7 +291,7 @@ export function StorePagesExpansionModal({
                             <span className="font-mono text-xs font-semibold text-slate-700">
                               {pageOpt.baseCostCredits} cr
                             </span>
-                            {active ? <Check className="size-4 text-slate-950" weight="bold" /> : null}
+                            {active ? <Check className="size-4 text-slate-950" /> : null}
                           </div>
                         </button>
                       );
@@ -335,7 +366,7 @@ export function StorePagesExpansionModal({
                       className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-950 px-5 text-xs font-semibold text-white hover:bg-slate-800"
                     >
                       <span>Continuar</span>
-                      <ArrowRight className="size-3.5" weight="regular" />
+                      <ArrowRight className="size-3.5" />
                     </button>
                   </>
                 ) : (
@@ -345,7 +376,7 @@ export function StorePagesExpansionModal({
                       onClick={() => setStep('pick')}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                     >
-                      <ArrowLeft className="size-3.5" weight="regular" />
+                      <ArrowLeft className="size-3.5" />
                       <span>Voltar</span>
                     </button>
                     <button

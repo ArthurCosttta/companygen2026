@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Calculator, CheckCircle2, Sparkles } from 'lucide-react';
-import type { CreditPlan } from './CheckoutPlansView';
+import type { CreditPlan } from '@/schemas/checkout.schema';
 
 export interface CreditDurationSimulatorProps {
   plans: CreditPlan[];

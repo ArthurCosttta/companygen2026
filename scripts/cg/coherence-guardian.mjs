@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { buildOrRefreshGraph } from './ast-compiler.mjs';
+import { validateContextPacks } from './context-router.mjs';
 
 async function readJsonSafe(filePath, fallback) {
   try {
@@ -119,6 +120,10 @@ export async function runCoherenceLint(rootDir, { refresh = true } = {}) {
     }
   }
 
+  // 5. Validate .cg/context-router.yaml & container _context.yaml packs
+  const ctxValidation = await validateContextPacks(rootDir);
+  findings.push(...(ctxValidation.findings || []));
+
   const errors = findings.filter((f) => f.severity === 'error');
   return {
     ok: errors.length === 0,
@@ -127,6 +132,8 @@ export async function runCoherenceLint(rootDir, { refresh = true } = {}) {
       files: Object.keys(indexObj.files || {}).length,
       edges: (depObj.edges || []).length,
       states: Object.keys(stateObj.states || {}).length,
+      contextPacks: ctxValidation.contextCount || 0,
+      routerTasks: ctxValidation.routerTaskCount || 0,
       errors: errors.length,
       warnings: findings.filter((f) => f.severity === 'warn').length,
       infos: findings.filter((f) => f.severity === 'info').length,

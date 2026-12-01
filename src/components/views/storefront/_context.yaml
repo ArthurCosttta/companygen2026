@@ -1,0 +1,37 @@
+container: src/components/views/storefront
+domain: storefront
+purpose: "Estudio e runtime da vitrine Formula-IR v9.0, catalogo de produtos, cards semanticos, inspetor visual e gerador/editor de secoes."
+owns_state:
+  - formula_ir_document:storefrontLayout
+  - ui:selected_section_and_editor_modals
+entrypoints:
+  EditorialStoreControlView.tsx: "Orquestrador principal do editor da vitrine, catalogo XLSX e controles da loja"
+  CustomerStorefrontView.tsx: "Runtime/renderizacao publica da loja para o cliente final (?slug=)"
+  FormulaTreeRenderer.tsx: "Renderizador declarativo de Formula-IR v9.0 + seções atomic/molde"
+  AtomicSectionRenderers.tsx: "Renderizadores atomicos de secoes semanticas (hero, produtos, FAQ, prova social)"
+  AtomicGrammarCompiler.ts: "Compilador/parser client-side para expressões da gramatica atomica"
+  ReferenceComponentsPack.tsx: "Catalogo real de seções/componentes da vitrine (cards produto, filtros, sacola, footer)"
+  StorefrontAiInspector.tsx: "Inspetor IA lateral e overlay visual das secoes"
+  inspector-dom-helpers.ts: "Helpers puros de inspecao DOM e mutacao segura Formula-IR (extraidos de StorefrontAiInspector)"
+  DynamicBriefQuestionsModal.tsx: "Perguntas dinamicas do briefing antes da geracao via GLM"
+  ProductEditorDrawer.tsx: "Drawer de edicao de produto, estoque, preco em centavos e midia"
+  ProductImageDetailModal.tsx: "Modal de upload/ajuste de imagem do produto"
+  BatchImageSearchModal.tsx: "Busca e aplicacao de imagens em lote no catalogo"
+  UniversalCatalogXlsxModal.tsx: "Importacao/exportacao de catalogo usando shared/xlsx/core.mjs"
+  StorePagesExpansionModal.tsx: "Expansao de novas paginas/secoes na vitrine"
+  MyLibraryDockModal.tsx: "Biblioteca de midias e moldes do lojista"
+  CatalogGuardModals.tsx: "Modais de protecao contra perda de alteracoes/catalogo"
+  editorial-store-helpers.ts: "Helpers puros de manipulacao editorial e catalogo"
+  storefront-utils.ts: "Utilitarios da vitrine (formatacao usando shared/formatters.mjs, URLs, slugs)"
+  storefront-zip-builder.ts: "Empacotador ZIP estatico da vitrine gerada"
+  CampaignBlocksCatalog.ts: "Catalogo de blocos de campanha/promocao"
+  LazyReferencePacks.tsx: "Carregamento lazy dos packs de referencia"
+  VirtualTupleHarness.tsx: "Harness de testes visuais de tuplas Formula-IR"
+  index.ts: "Barrel export do modulo storefront"
+invariants:
+  - "Import/export XLSX e parsePriceToCents DEVEM passar por shared/xlsx/core.mjs"
+  - "Nenhum card ou secao pode depender de CSS pesado (blur excessivo/neon) que degrade PC fraco"
+verify:
+  - "npm run typecheck"
+  - "node --test tests/unit/onda4-storefront-editor.test.mjs"
+  - "npm run build"
